@@ -1,0 +1,21 @@
+# ROM images and card images are never stored here (see roms/README.md)
+*.rom
+*.epr
+*.bin
+*.z88
+/roms/*
+!/roms/README.md
+!/roms/README.pl.md
+# other people's repositories and source material
+/zrodla/
+# build and simulation output
+/build/
+db/
+incremental_db/
+output_files/
+build_id.v
+jtag.cdf
+sim/obj_dir/
+sim/obj_*/
+sim/out/
+__pycache__/
