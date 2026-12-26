@@ -1,0 +1,101 @@
+// Cambridge Z88 for MiSTer FPGA. License: GPL-3.0 or later.
+module emu
+(
+	`include "sys/emu_ports.vh"
+);
+assign ADC_BUS  = 'Z;
+assign USER_OUT = '1;
+assign {UART_RTS, UART_TXD, UART_DTR} = 0;
+assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
+assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
+assign {VGA_F1, VGA_SCALER, VGA_DISABLE, HDMI_FREEZE, HDMI_BLACKOUT, HDMI_BOB_DEINT} = '0;
+assign VGA_SL = 0;
+assign {LED_DISK, LED_POWER, BUTTONS} = '0;
+assign LED_USER = ioctl_download;
+
+`include "build_id.v"
+localparam CONF_STR = {
+	"Z88;;",
+	"-;",
+	"F0,ROM,Load ROM;",
+	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
+	"O[3],Key panel (F4),On,Off;",
+	"-;",
+	"R[0],Reset;",
+	"V,v",`BUILD_DATE
+};
+
+wire         clk_sys, pll_locked, ioctl_download, ioctl_wr;
+wire   [1:0] buttons;
+wire [127:0] status;
+wire  [10:0] ps2_key;
+wire  [15:0] ioctl_index;
+wire  [26:0] ioctl_addr;
+wire   [7:0] ioctl_dout;
+
+hps_io #(.CONF_STR(CONF_STR)) hps_io
+(
+	.clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .EXT_BUS(), .gamma_bus(),
+	.buttons(buttons), .status(status), .status_menumask(16'd0),
+	.ioctl_download(ioctl_download), .ioctl_wr(ioctl_wr), .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout), .ioctl_wait(rom_busy),
+	.ps2_key(ps2_key)
+);
+
+pll pll(.refclk(CLK_50M), .rst(1'b0), .outclk_0(clk_sys), .locked(pll_locked));  // 39.3216 MHz
+
+// internal ROM: boot.rom of 128 KB or 512 KB
+wire rom_load = ioctl_download && !ioctl_index[5:0];
+reg  rom_big;
+always @(posedge clk_sys) begin
+	if (rom_load && ioctl_wr) begin
+		if (ioctl_addr == 0) rom_big <= 0;
+		if (ioctl_addr[18:17] != 0) rom_big <= 1;
+	end
+end
+
+wire sdram_ready, rom_busy;
+wire reset = RESET | status[0] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;
+
+wire        mem_req, mem_we, mem_refresh;
+wire [21:0] mem_addr;
+wire  [7:0] mem_wdata, mem_rdata;
+sdram sdram
+(
+	.clk(clk_sys), .init(~pll_locked), .ready(sdram_ready),
+	.req(mem_req), .we(mem_we), .refresh(mem_refresh), .addr(mem_addr), .d(mem_wdata), .q(mem_rdata),
+	.*
+);
+
+wire [63:0] keys;
+wire        help;
+keyboard keyboard(.clk(clk_sys), .reset(~pll_locked), .ps2_key(ps2_key), .keys(keys), .help(help));
+
+wire [7:0] r, g, b;
+wire hblank, vblank, hsync, vsync, speaker, ce_pix;
+z88 z88
+(
+	.clk(clk_sys), .reset(reset), .ce_pix(ce_pix),
+	.rom_mask(rom_big ? 5'h1F : 5'h07), .ram_mask(status[2:1] == 0 ? 5'h1F : status[2:1] == 1 ? 5'h07 : 5'h01),
+	.slot_type('{2'd0, 2'd0, 2'd0}), .slot_mask('{6'd0, 6'd0, 6'd0}),
+	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
+	.rom_load(rom_load), .rom_wr(rom_load & ioctl_wr & !ioctl_addr[26:19]), .rom_addr(ioctl_addr[18:0]), .rom_data(ioctl_dout), .rom_busy(rom_busy),
+	.keys(keys), .help(help ^ status[3]), .flap_open(1'b0), .battery_low(1'b0),
+	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
+	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
+);
+
+assign AUDIO_S   = 0;
+assign AUDIO_MIX = 3;
+assign AUDIO_L   = {1'b0, speaker, 14'd0};
+assign AUDIO_R   = AUDIO_L;
+
+// 640x360 picture, 16:9
+assign CLK_VIDEO = clk_sys;
+assign CE_PIXEL  = ce_pix;
+assign VIDEO_ARX = 13'd16;
+assign VIDEO_ARY = 13'd9;
+assign {VGA_R, VGA_G, VGA_B} = {r, g, b};
+assign VGA_HS = hsync;
+assign VGA_VS = vsync;
+assign VGA_DE = ~(hblank | vblank);
+endmodule

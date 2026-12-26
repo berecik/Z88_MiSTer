@@ -1,0 +1,314 @@
+// Cambridge Z88: Z80 processor, BLINK gate array, memory map. License: GPL-3.0 or later.
+// Written from the Z88 Developers' Notes; behaviour compared with OZvm and MAME.
+//
+// clk = 39.3216 MHz = 12 x the processor clock. The counter "ph" (0-11) divides one processor clock into two memory
+// slots of 6 clocks: the request of the processor goes out in ph 6 and its answer is taken in ph 0; the request of the
+// LCD goes out in ph 0 and its answer is taken in ph 6. The memory must answer within 5 clocks after the request.
+module z88
+(
+	input             clk, reset,
+	output            ce_pix,           // 19.6608 MHz
+	// memory sizes: mask of the bank number inside the internal ROM and RAM (07 = 128 KB, 1F = 512 KB)
+	input       [4:0] rom_mask, ram_mask,
+	// cards in slots 1-3: type (0 none, 1 RAM, 2 ROM) and bank mask (01 = 32 KB ... 3F = 1 MB)
+	input       [1:0] slot_type[1:3],
+	input       [5:0] slot_mask[1:3],
+	// memory, 4 MB: [21:20] slot, [19:0] address in the slot (slot 0: ROM in the lower half, RAM in the upper half)
+	output reg        mem_req, mem_we,
+	output reg [21:0] mem_addr,
+	output reg  [7:0] mem_wdata,
+	input       [7:0] mem_rdata,
+	output reg        mem_refresh,      // a free slot: the memory may refresh itself
+	// loading of the internal ROM (the processor is held in reset meanwhile)
+	input             rom_load, rom_wr,
+	input      [18:0] rom_addr,
+	input       [7:0] rom_data,
+	output            rom_busy,
+	// keyboard matrix: keys[row*8 + column] = 1 when pressed (row = address line A8-A15, column = data bit)
+	input      [63:0] keys,
+	input             help,             // show the key panel under the LCD
+	input             flap_open,
+	input             battery_low,
+	// serial port
+	input             rxd, cts, dcd,
+	output            txd, rts,
+	// LCD and sound
+	output      [7:0] r, g, b,
+	output            hblank, vblank, hsync, vsync,
+	output            speaker,
+	output            lcd_on
+);
+
+reg [3:0] ph = 0;
+always @(posedge clk) ph <= ph == 11 ? 4'd0 : ph + 1'd1;
+
+// ---------------------------------------------------------------------------------------------- processor
+wire [15:0] a /*verilator public_flat_rd*/;
+wire  [7:0] cpu_do /*verilator public_flat_rd*/;
+wire        m1_n /*verilator public_flat_rd*/, mreq_n /*verilator public_flat_rd*/, iorq_n /*verilator public_flat_rd*/, rd_n /*verilator public_flat_rd*/, wr_n /*verilator public_flat_rd*/, rfsh_n, halt_n /*verilator public_flat_rd*/;
+wire [211:0] cpu_regs /*verilator public_flat_rd*/;
+wire  [7:0] reg_i = cpu_regs[39:32];
+reg   [7:0] cpu_mem_q;
+wire        cpu_reset = reset | rom_load;
+wire        snooze /*verilator public_flat_rd*/, int_n, nmi_n;
+wire  [7:0] cpu_di /*verilator public_flat_rd*/;
+
+T80pa cpu
+(
+	.RESET_n(~cpu_reset), .CLK(clk), .CEN_p(ph == 11 && !snooze), .CEN_n(ph == 5 && !snooze),
+	.WAIT_n(1'b1), .INT_n(int_n), .NMI_n(nmi_n), .BUSRQ_n(1'b1),
+	.M1_n(m1_n), .MREQ_n(mreq_n), .IORQ_n(iorq_n), .RD_n(rd_n), .WR_n(wr_n), .RFSH_n(rfsh_n),
+	.HALT_n(halt_n), .BUSAK_n(), .OUT0(1'b0), .A(a), .DI(cpu_di), .DO(cpu_do),
+	.REG(cpu_regs), .DIRSet(1'b0), .DIR(212'd0)
+);
+
+// ---------------------------------------------------------------------------------------------- BLINK registers
+reg  [7:0] sr[4];             // D0-D3: bank of each segment
+reg  [7:0] com, int_r, epr;   // B0, B1, B3
+reg  [2:0] tmk, tsta;         // B5
+reg  [6:2] sta;               // B1 read: A19, FLAP, UART (computed), BTL, KEY
+reg [12:0] pb0;               // 70: LORES0, units of 512 bytes
+reg  [9:0] pb1;               // 71: LORES1, units of 4 KB
+reg  [8:0] pb2;               // 72: HIRES0, units of 8 KB
+reg [10:0] pb3;               // 73: HIRES1, units of 2 KB
+reg [10:0] sbr;               // 74: screen file, units of 2 KB
+reg  [7:0] tim0, tim2, tim3;  // D0, D2, D3
+reg  [5:0] tim1;              // D1
+reg  [4:0] tim4;              // D4
+
+wire com_srun = com[7], com_sbit = com[6], com_restim = com[4], com_rams = com[2], com_lcdon = com[0];
+wire int_kwait = int_r[7], int_uart = int_r[4], int_key = int_r[2], int_time = int_r[1], int_gint = int_r[0];
+assign lcd_on = com_lcdon;
+
+wire       io    = ~iorq_n & m1_n;
+wire       io_rd = io & ~rd_n;
+wire       io_wr = io & ~wr_n;
+reg        io_wr_old;
+wire       io_wr_start = io_wr & ~io_wr_old;
+wire [7:0] port  = a[7:0];
+
+// keyboard: the rows with a low address line are read together; a pressed key gives 0
+function [7:0] key_columns(input [7:0] rows_n);
+	key_columns = 0;
+	for (int i = 0; i < 8; i++) if (!rows_n[i]) key_columns = key_columns | keys[i*8 +: 8];
+endfunction
+wire       kbd_read    = io_rd && port == 8'hB2;
+wire [7:0] kbd_columns = key_columns(a[15:8]);
+wire       coma        = ~halt_n;                       // HALT: the keyboard rows are chosen by register I
+wire       key_wake    = |key_columns(reg_i);
+
+// UART: registers only for now (stage 7 adds the shift registers)
+reg  [7:0] rxc, txc;
+reg  [7:0] umk;
+wire [7:0] uit = {1'b0, 2'b00, 1'b1, 1'b0, 1'b0, dcd, cts};    // TDRE always set
+assign     txd = 1'b1;
+assign     rts = rxc[3];
+
+reg        flap_old;
+
+// interrupts
+wire       sta_time = int_time && (tsta & tmk) != 0;
+wire       sta_uart = int_uart && (uit & umk) != 0;
+wire [7:0] sta_r    = {flap_open, sta[6:5], sta_uart, sta[3:2], 1'b0, sta_time};
+wire       int_any  = int_gint && (int_r[6:2] & sta_r[6:2]) != 0 | (int_gint & sta_time);
+assign     int_n    = ~int_any;
+assign     nmi_n    = 1'b1;
+// snooze: a keyboard read with INT.KWAIT stops the processor clock until a key goes down or an interrupt arrives
+assign     snooze   = kbd_read && int_kwait && kbd_columns == 0 && !int_any && !cpu_reset;
+
+// 5 ms tick of the real-time clock
+reg [17:0] tick_div;
+wire       tick5 = tick_div == 196607;
+reg  [7:0] flash_cnt;         // 5 ms units, 0-199
+reg        flash_empty;       // flashing characters are blank
+wire       cursor_inv = flash_cnt < 120;
+
+always @(posedge clk) begin
+	io_wr_old <= io_wr;
+	tick_div  <= tick5 ? 18'd0 : tick_div + 1'd1;
+
+	if (tick5) begin
+		flash_cnt <= flash_cnt == 199 ? 8'd0 : flash_cnt + 1'd1;
+		if (flash_cnt == 199) flash_empty <= ~flash_empty;
+	end
+
+	// real-time clock: TIM0 counts 5 ms (0-199), a tick on every odd value; TIM1 seconds; TIM2-TIM4 minutes
+	if (com_restim) {tim4, tim3, tim2, tim1, tim0} <= 0;
+	else if (tick5) begin
+		tim0 <= tim0 == 199 ? 8'd0 : tim0 + 1'd1;
+		if (!tim0[0]) tsta[0] <= 1;                      // the new value is odd
+		if (tim0 == 127) begin                           // TIM0 bit 7 rises: one second
+			tsta[1] <= 1;
+			if (tim1 == 31) tsta[2] <= 1;                 // TIM1 bit 5 rises: one minute
+			if (tim1 == 59) begin
+				tim1 <= 0;
+				{tim4, tim3, tim2} <= {tim4, tim3, tim2} + 1'd1;
+			end
+			else tim1 <= tim1 + 1'd1;
+		end
+	end
+
+	// level interrupts, kept until acknowledged
+	if (int_key && ((coma && key_wake) || (kbd_read && int_kwait && kbd_columns != 0))) sta[2] <= 1;
+	if (battery_low) sta[3] <= 1;
+	flap_old <= flap_open;
+	if (flap_open && !flap_old) sta[5] <= 1;
+
+	if (io_wr_start) begin
+		case (port)
+			8'h70: pb0 <= {a[12:8], cpu_do};
+			8'h71: pb1 <= {a[9:8], cpu_do};
+			8'h72: pb2 <= {a[8], cpu_do};
+			8'h73: pb3 <= {a[10:8], cpu_do};
+			8'h74: sbr <= {a[10:8], cpu_do};
+			8'hB0: com <= cpu_do;
+			8'hB1: int_r <= cpu_do;
+			8'hB3: epr <= cpu_do;
+			8'hB4: tsta <= tsta & ~cpu_do[2:0];
+			8'hB5: tmk <= cpu_do[2:0];
+			8'hB6: sta <= sta & ~cpu_do[6:2];
+			8'hD0, 8'hD1, 8'hD2, 8'hD3: sr[port[1:0]] <= cpu_do;
+			8'hE2: rxc <= cpu_do;
+			8'hE4: txc <= cpu_do;
+			8'hE5: umk <= cpu_do;
+			default: ;
+		endcase
+	end
+
+	if (cpu_reset) begin
+		sr[0] <= 0; sr[1] <= 0; sr[2] <= 0; sr[3] <= 0;
+		com   <= 0;
+		int_r <= 8'h23;       // FLAP, TIME, GINT
+		tmk   <= 3'b001;
+		tsta  <= 0;
+		sta   <= 0;
+		{pb0, pb1, pb2, pb3, sbr} <= 0;
+		rxc   <= 8'h85;
+		txc   <= 8'h65;
+		umk   <= 0;
+		epr   <= 0;
+	end
+end
+
+reg [7:0] io_q;
+always @* begin
+	case (port)
+		8'hB1: io_q = sta_r;
+		8'hB2: io_q = ~kbd_columns;
+		8'hB5: io_q = {5'd0, tsta};
+		8'hD0: io_q = tim0;
+		8'hD1: io_q = {2'd0, tim1};
+		8'hD2: io_q = tim2;
+		8'hD3: io_q = tim3;
+		8'hD4: io_q = {3'd0, tim4};
+		8'hE0: io_q = 8'h00;
+		8'hE1: io_q = {3'd0, rxd, 4'd0};
+		8'hE5: io_q = uit;
+		default: io_q = 8'h00;
+	endcase
+end
+assign cpu_di = ~iorq_n ? (m1_n ? io_q : 8'hFF) : cpu_mem_q;
+
+// speaker: SBIT, the 3200 Hz tone or the TxD line
+reg [12:0] tone_div;
+reg        tone;
+always @(posedge clk) begin
+	tone_div <= tone_div == 6143 ? 13'd0 : tone_div + 1'd1;
+	if (tone_div == 6143) tone <= ~tone;
+end
+assign speaker = com_srun ? (com_sbit ? txd : tone) : com_sbit;
+
+// ---------------------------------------------------------------------------------------------- memory map
+// Z88 address (bank, offset) -> memory address; "present" = something answers there, "writable" = RAM
+function [23:0] map(input [7:0] bank, input [13:0] offset);
+	reg [1:0] slot;
+	slot = bank[7:6];
+	if (slot == 0) map = {1'b1, bank[5], 2'b00, bank[5], bank[4:0] & (bank[5] ? ram_mask : rom_mask), offset};
+	else           map = {slot_type[slot] != 0, slot_type[slot] == 1, slot, bank[5:0] & slot_mask[slot], offset};
+endfunction
+
+// processor: segment 0 is split into 8 KB halves
+wire  [7:0] cpu_bank /*verilator public_flat_rd*/ = a[15:14] != 0 ? sr[a[15:14]] : a[13] ? {sr[0][7:1], 1'b0} : com_rams ? 8'h20 : 8'h00;
+wire [13:0] cpu_offset = a[15:13] == 3'b001 ? {sr[0][0], a[12:0]} : a[13:0];
+wire [23:0] cpu_map    = map(cpu_bank, cpu_offset);
+
+// LCD
+wire        lcd_req;
+wire [21:0] lcd_addr;
+wire [23:0] lcd_map = map(lcd_addr[21:14], lcd_addr[13:0]);
+reg   [7:0] lcd_q;
+
+reg         cpu_present, lcd_present, rom_pending = 0;
+reg  [18:0] rom_a;
+reg   [7:0] rom_d;
+assign      rom_busy = rom_pending;
+
+always @(posedge clk) begin
+	mem_req     <= 0;
+	mem_we      <= 0;
+	mem_refresh <= 0;
+	if (rom_wr) begin
+		rom_pending <= 1;
+		rom_a       <= rom_addr;
+		rom_d       <= rom_data;
+	end
+
+	if (ph == 6) begin              // processor slot
+		cpu_present <= cpu_map[23];
+		if (rom_load) begin
+			if (rom_pending) begin
+				mem_req     <= 1;
+				mem_we      <= 1;
+				mem_addr    <= {3'b000, rom_a};
+				mem_wdata   <= rom_d;
+				rom_pending <= 0;
+			end
+		end
+		else if (!mreq_n && !rd_n) begin
+			mem_req  <= cpu_map[23];
+			mem_addr <= cpu_map[21:0];
+		end
+		else if (!mreq_n && !wr_n) begin
+			mem_req   <= cpu_map[22];
+			mem_we    <= cpu_map[22];
+			mem_addr  <= cpu_map[21:0];
+			mem_wdata <= cpu_do;
+		end
+	end
+	if (ph == 0) begin              // LCD slot
+		if (!mreq_n && !rd_n) cpu_mem_q <= cpu_present ? mem_rdata : 8'hFF;
+		lcd_present <= lcd_map[23];
+		mem_req     <= lcd_req & lcd_map[23];
+		mem_addr    <= lcd_map[21:0];
+		mem_refresh <= ~(lcd_req & lcd_map[23]);
+	end
+	if (ph == 6) lcd_q <= lcd_present ? mem_rdata : 8'hFF;
+end
+
+// ---------------------------------------------------------------------------------------------- LCD
+wire        fb_we;
+wire [15:0] fb_waddr, fb_raddr;
+wire  [1:0] fb_wdata;
+reg   [1:0] fb_rdata;
+reg   [1:0] fb[65536];        // 640 x 64 pixels: 0 = off, 1 = on, 2 = grey; address = {y, x}
+always @(posedge clk) begin
+	if (fb_we) fb[fb_waddr] <= fb_wdata;
+	fb_rdata <= fb[fb_raddr];
+end
+
+lcd lcd
+(
+	.clk(clk), .reset(cpu_reset), .slot_req(ph == 0), .slot_ack(ph == 7),
+	.lores0({pb0, 9'd0}), .lores1({pb1, 12'd0}), .hires0({pb2, 13'd0}), .hires1({pb3, 11'd0}), .sbf({sbr, 11'd0}),
+	.flash_empty(flash_empty), .cursor_inv(cursor_inv),
+	.mem_req(lcd_req), .mem_addr(lcd_addr), .mem_q(lcd_q),
+	.fb_we(fb_we), .fb_addr(fb_waddr), .fb_data(fb_wdata)
+);
+
+video video
+(
+	.clk(clk), .ce_pix(ce_pix), .lcd_on(com_lcdon), .help(help),
+	.fb_addr(fb_raddr), .fb_data(fb_rdata),
+	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync)
+);
+endmodule

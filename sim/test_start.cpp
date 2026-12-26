@@ -1,0 +1,210 @@
+// test_start: runs the Z88 core with a ROM image and saves the picture as PNG.
+// Usage: test_start boot.rom result.png milliseconds [keys]
+//   keys: list of "ms:key" or "ms:key+key", separated by commas; each is held for 60 ms (HOLD=ms changes that).
+//         key = a letter, digit or name: enter esc tab space del index menu help diamond square lshift rshift caps
+//               up down left right, or rRC for row R, column C of the matrix.
+// Variables: RAM=32|128|512 (KB of internal RAM, default 128), RAMFILL=byte (default 0), LCD=file (640x64 LCD as text),
+//            PCHIST=ms (count instruction addresses from that time), IOLOG=ms (list port accesses from that time), SHOTS=ms (a PNG every ms milliseconds: result-N.png).
+#include "Vz88.h"
+#include "verilated.h"
+#include "Vz88___024root.h"
+#include <zlib.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <sstream>
+#include <vector>
+#include <map>
+static Vz88 *t;
+static std::vector<unsigned char> mem(4 << 20);
+static unsigned long tick;
+static const int W = 640, H = 360;
+static std::vector<unsigned char> frame(W * H * 3), shown(W * H * 3);
+static unsigned long frames;
+
+static void memory() { // answers in the clock after the request, well inside the 5 clocks allowed
+	static bool req, we;
+	static unsigned addr, data;
+	if (req) {
+		if (we) mem[addr] = data;
+		else t->mem_rdata = mem[addr];
+	}
+	req = t->mem_req;
+	we = t->mem_we;
+	addr = t->mem_addr;
+	data = t->mem_wdata;
+}
+static void video() {
+	static int x, y;
+	static bool hb, vb;
+	if (!t->ce_pix) return;
+	if (!t->hblank && !t->vblank && x < W && y < H) {
+		unsigned char *p = &frame[(y * W + x) * 3];
+		p[0] = t->r; p[1] = t->g; p[2] = t->b;
+		x++;
+	}
+	if (t->hblank && !hb) { if (!t->vblank) y++; x = 0; }
+	if (t->vblank && !vb) { shown = frame; frames++; y = 0; }
+	hb = t->hblank;
+	vb = t->vblank;
+}
+static std::map<unsigned, unsigned long> pcHist;
+static bool histOn, ioLog;
+static void debug() {
+	auto r = t->rootp;
+	static bool oldFetch, oldIo;
+	bool fetch = !r->z88__DOT__m1_n && !r->z88__DOT__mreq_n && !r->z88__DOT__rd_n;
+	if (histOn && fetch && !oldFetch) pcHist[r->z88__DOT__cpu_bank << 16 | r->z88__DOT__a]++;
+	oldFetch = fetch;
+	bool io = !r->z88__DOT__iorq_n && r->z88__DOT__m1_n && (!r->z88__DOT__rd_n || !r->z88__DOT__wr_n);
+	if (ioLog && !io && oldIo) {
+		static unsigned lastA, lastD; static bool lastW;
+	}
+	static unsigned ioA, ioD; static bool ioW;
+	if (io) { ioA = r->z88__DOT__a; ioW = !r->z88__DOT__wr_n; ioD = ioW ? r->z88__DOT__cpu_do : r->z88__DOT__cpu_di; }
+	if (ioLog && !io && oldIo) {
+		static unsigned long same; static unsigned pa = ~0u, pd; static bool pw;
+		if (ioA == pa && ioD == pd && ioW == pw) same++;
+		else {
+			if (same) printf("   (x%lu)\n", same + 1);
+			same = 0; pa = ioA; pd = ioD; pw = ioW;
+			printf("%9.3f ms  %s %04X %s %02X\n", tick / 39321.6, ioW ? "OUT" : "IN ", ioA, ioW ? "<-" : "->", ioD);
+		}
+	}
+	oldIo = io;
+}
+static void step() {
+	t->clk = 1; t->eval();
+	memory();
+	video();
+	if (histOn || ioLog) debug();
+	t->clk = 0; t->eval();
+	tick++;
+}
+static void png(const char *name, const unsigned char *rgb, int w, int h) {
+	std::vector<unsigned char> raw;
+	for (int y = 0; y < h; y++) { raw.push_back(0); raw.insert(raw.end(), rgb + y * w * 3, rgb + (y + 1) * w * 3); }
+	uLongf n = compressBound(raw.size());
+	std::vector<unsigned char> z(n);
+	compress(z.data(), &n, raw.data(), raw.size());
+	FILE *f = fopen(name, "wb");
+	if (!f) { perror(name); exit(1); }
+	auto chunk = [&](const char *type, const unsigned char *d, unsigned len) {
+		unsigned char b[4] = {(unsigned char)(len >> 24), (unsigned char)(len >> 16), (unsigned char)(len >> 8), (unsigned char)len};
+		fwrite(b, 1, 4, f); fwrite(type, 1, 4, f); if (len) fwrite(d, 1, len, f);
+		unsigned long c = crc32(crc32(0, (const Bytef *)type, 4), d, len);
+		unsigned char e[4] = {(unsigned char)(c >> 24), (unsigned char)(c >> 16), (unsigned char)(c >> 8), (unsigned char)c};
+		fwrite(e, 1, 4, f);
+	};
+	fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
+	unsigned char hd[13] = {(unsigned char)(w >> 24), (unsigned char)(w >> 16), (unsigned char)(w >> 8), (unsigned char)w,
+	                        (unsigned char)(h >> 24), (unsigned char)(h >> 16), (unsigned char)(h >> 8), (unsigned char)h, 8, 2, 0, 0, 0};
+	chunk("IHDR", hd, 13);
+	chunk("IDAT", z.data(), n);
+	chunk("IEND", nullptr, 0);
+	fclose(f);
+}
+// keyboard matrix: row = address line A8-A15, column = data bit (Developers' Notes, hardware section)
+static int keyCode(const std::string &k) {
+	static const char *rows[8] = {"8 7 n h y 6 enter del", "i u b g t 5 up \\", "o j v f r 4 down =", "9 k c d e 3 right -",
+	                              "p m x s w 2 left ]", "0 l z a q 1 space [", "' ; , menu diamond tab lshift help",
+	                              "pound / . caps index esc square rshift"};
+	if (k.size() == 3 && k[0] == 'r' && isdigit(k[1]) && isdigit(k[2])) return (k[1] - '0') * 8 + (k[2] - '0');
+	for (int r = 0; r < 8; r++) {
+		std::istringstream in(rows[r]);
+		std::string name;
+		for (int c = 0; in >> name; c++)
+			if (k == name) return r * 8 + c;
+	}
+	fprintf(stderr, "unknown key: %s\n", k.c_str());
+	exit(1);
+}
+int main(int argc, char **argv) {
+	if (argc < 4) { fprintf(stderr, "usage: test_start boot.rom result.png milliseconds [keys]\n"); return 1; }
+	Verilated::commandArgs(argc, argv);
+	FILE *f = fopen(argv[1], "rb");
+	if (!f) { perror(argv[1]); return 1; }
+	std::vector<unsigned char> rom(512 << 10);
+	size_t romSize = fread(rom.data(), 1, rom.size(), f);
+	fclose(f);
+	int ramK = getenv("RAM") ? atoi(getenv("RAM")) : 128;
+	memset(mem.data(), getenv("RAMFILL") ? strtol(getenv("RAMFILL"), nullptr, 0) : 0, mem.size());
+	long hold = getenv("HOLD") ? atol(getenv("HOLD")) : 60;
+	long shots = getenv("SHOTS") ? atol(getenv("SHOTS")) : 0;
+
+	std::multimap<long, std::pair<int, bool>> events; // ms -> key, pressed
+	if (argc > 4) {
+		char *s = strdup(argv[4]);
+		for (char *p = strtok(s, ","); p; p = strtok(nullptr, ",")) {
+			long ms = atol(p);
+			std::string ks = strchr(p, ':') + 1;
+			size_t a = 0;
+			while (a <= ks.size()) {
+				size_t b = ks.find('+', a);
+				if (b == std::string::npos) b = ks.size();
+				int k = keyCode(ks.substr(a, b - a));
+				events.insert({ms, {k, true}});
+				events.insert({ms + hold, {k, false}});
+				a = b + 1;
+			}
+		}
+	}
+
+	t = new Vz88;
+	t->rom_mask = romSize > (128 << 10) ? 0x1F : 0x07;
+	t->ram_mask = ramK >= 512 ? 0x1F : ramK >= 128 ? 0x07 : 0x01;
+	t->help = !getenv("NOHELP");
+	t->rxd = 1; t->cts = 0; t->dcd = 0;
+	t->reset = 1; t->rom_load = 1;
+	for (int i = 0; i < 100; i++) step();
+	for (size_t i = 0; i < romSize; i++) { // through the loader, as hps_io does
+		t->rom_addr = i; t->rom_data = rom[i]; t->rom_wr = 1; step();
+		t->rom_wr = 0;
+		do step(); while (t->rom_busy);
+	}
+	for (int i = 0; i < 24; i++) step();
+	for (size_t i = 0; i < romSize; i++) if (mem[i] != rom[i]) { fprintf(stderr, "ROM loader error at %zx\n", i); return 1; }
+	t->rom_load = 0;
+	for (int i = 0; i < 100; i++) step();
+	t->reset = 0;
+
+	const unsigned long perMs = 39322; // 39.3216 MHz
+	long total = atol(argv[3]);
+	unsigned long start = tick;
+	uint64_t keys = 0;
+	std::string base = argv[2];
+	if (base.size() > 4) base.resize(base.size() - 4);
+	for (long ms = 0; ms < total; ms++) {
+		auto r = events.equal_range(ms);
+		for (auto i = r.first; i != r.second; ++i) {
+			if (i->second.second) keys |= 1ull << i->second.first; else keys &= ~(1ull << i->second.first);
+		}
+		t->keys = keys;
+		if (getenv("PCHIST") && ms == atol(getenv("PCHIST"))) histOn = true;
+		if (getenv("IOLOG") && ms == atol(getenv("IOLOG"))) ioLog = true;
+		while (tick - start < (unsigned long)(ms + 1) * perMs) step();
+		if (shots && ms % shots == shots - 1) png((base + "-" + std::to_string(ms + 1) + ".png").c_str(), shown.data(), W, H);
+	}
+	png(argv[2], shown.data(), W, H);
+	if (getenv("LCD")) { // the LCD strip as text: '#' on, '+' grey, '.' off
+		FILE *o = fopen(getenv("LCD"), "w");
+		for (int y = 148; y < 212; y++) {
+			for (int x = 0; x < W; x++) {
+				unsigned char *p = &shown[(y * W + x) * 3];
+				fputc(p[0] == 0x46 ? '#' : p[0] == 0x90 ? '+' : '.', o);
+			}
+			fputc('\n', o);
+		}
+		fclose(o);
+	}
+	if (histOn) {
+		std::multimap<unsigned long, unsigned> top;
+		for (auto &e : pcHist) top.insert({e.second, e.first});
+		int n = 0;
+		for (auto i = top.rbegin(); i != top.rend() && n < 40; ++i, n++) printf("%02X:%04X %lu\n", i->second >> 16, i->second & 0xFFFF, i->first);
+	}
+	printf("PC=%04X SP=%04X halt=%d snooze=%d\n", (unsigned)(t->rootp->z88__DOT__cpu_regs[2] & 0xFFFF), (unsigned)(t->rootp->z88__DOT__cpu_regs[1] >> 16), !t->rootp->z88__DOT__halt_n, t->rootp->z88__DOT__snooze);
+	printf("%ld ms, %lu frames, LCD %s\n", total, frames, t->lcd_on ? "on" : "off");
+	return 0;
+}
