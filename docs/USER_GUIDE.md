@@ -42,7 +42,8 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 | Load ROM | loads another ROM image and restarts the Z88 |
 | Internal RAM | 512 KB, 128 KB or 32 KB; takes effect after a reset |
 | Key panel (F4) | shows or hides the key panel |
-| Reset | the reset button of the Z88 |
+| Reset | the reset button of the Z88: a soft reset, files in the RAM stay |
+| Hard reset | reset with the card flap open: OZ erases the RAM |
 
 ## Not there yet
 

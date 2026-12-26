@@ -22,6 +22,7 @@ localparam CONF_STR = {
 	"O[3],Key panel (F4),On,Off;",
 	"-;",
 	"R[0],Reset;",
+	"R[4],Hard reset (erases the RAM);",
 	"V,v",`BUILD_DATE
 };
 
@@ -54,7 +55,15 @@ always @(posedge clk_sys) begin
 end
 
 wire sdram_ready, rom_busy;
-wire reset = RESET | status[0] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;
+wire reset = RESET | status[0] | status[4] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;
+
+// hard reset: OZ erases the RAM when it finds the card flap open at reset; it stays open for 1.6 ms after the reset
+reg [15:0] flap_cnt = 0;
+always @(posedge clk_sys) begin
+	if (status[4]) flap_cnt <= '1;
+	else if (!reset && flap_cnt != 0) flap_cnt <= flap_cnt - 1'd1;
+end
+wire flap_open = flap_cnt != 0;
 
 wire        mem_req, mem_we, mem_refresh;
 wire [21:0] mem_addr;
@@ -79,7 +88,7 @@ z88 z88
 	.slot_type('{2'd0, 2'd0, 2'd0}), .slot_mask('{6'd0, 6'd0, 6'd0}),
 	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
 	.rom_load(rom_load), .rom_wr(rom_load & ioctl_wr & !ioctl_addr[26:19]), .rom_addr(ioctl_addr[18:0]), .rom_data(ioctl_dout), .rom_busy(rom_busy),
-	.keys(keys), .help(help ^ status[3]), .flap_open(1'b0), .battery_low(1'b0),
+	.keys(keys), .help(help ^ status[3]), .flap_open(flap_open), .battery_low(1'b0),
 	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );

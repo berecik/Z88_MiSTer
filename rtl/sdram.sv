@@ -25,7 +25,7 @@ localparam [12:0] MODE_REG = 13'b000_1_00_010_0_000;    // single write, CAS lat
 assign SDRAM_CKE = 1;
 assign SDRAM_nCS = 0;
 
-reg  [2:0] cmd;
+reg  [2:0] cmd = NOP;
 always @* {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE} = cmd;
 
 reg [15:0] dq_out;

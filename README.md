@@ -5,8 +5,21 @@
 A MiSTer FPGA core for the Cambridge Z88, the portable computer by Sir Clive Sinclair's Cambridge Computer (1987-88): Z80 CMOS
 processor, the BLINK gate array, a 640x64 LCD, the OZ operating system with PipeDream and BBC BASIC.
 
-**State: planning. There is no working core yet.** Nothing has been simulated or tested on a MiSTer. See the
-[plan](docs/PLAN.md) for the research results, the design, the stages and the open questions.
+**State: early.** In simulation the core starts OZ (all 13 original ROMs and OZ 4.7), shows the Index and runs BBC BASIC from
+the keyboard. It compiles for the MiSTer with timing met, but **it has not yet run on a real MiSTer**. No clock setting, saved
+RAM, cards or serial port yet. See the [plan](docs/PLAN.md) and the [user guide](docs/USER_GUIDE.md).
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `rtl/` | the core (SystemVerilog; T80 processor in VHDL) |
+| `sim/` | simulator in C++ (Verilator): `test_start` saves the picture as PNG, `test_sdram` checks the SDRAM controller |
+| `help/`, `tools/` | text and font of the key panel, build script |
+| `sys/` | MiSTer framework |
+
+Build: `tools/compile.sh [YYYYMMDD]` (needs Docker). Simulator: `cd sim && make`, then
+`obj_dir/test_start boot.rom picture.png 4000`.
 
 ## ROMs
 

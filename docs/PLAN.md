@@ -2,7 +2,8 @@
 
 [Po polsku](PLAN.pl.md) · [Back to the README](../README.md)
 
-State on 26 December 2026: **research done, no code yet.** Nothing has been simulated or run on a MiSTer.
+State on 26 December 2026: **stages 1 to 3 work in simulation and the core compiles; nothing has run on a real MiSTer yet.**
+The table in section 3 says what was tested and how.
 
 ## 1. Research results
 
@@ -83,22 +84,27 @@ is also incomplete and built for a different board. We do not copy code from it.
 
 These pages could not be opened by our tools (they need a browser), so the facts below are still open:
 
-- the OZ source repository and its licence file; the OZvm sources, licence and file formats (`.epr`, `.z88`);
+- the file formats of OZvm (`.epr`, `.z88`). Verified since the first version of this plan: the
+  [OZ sources](https://bitbucket.org/cambridge/oz) carry GPL v2-or-later headers and say they were reverse engineered from
+  OZ 4.0 UK; OZvm 1.3.1 is GPL v2. Both are used as references for behaviour;
 - the wire format of Imp-Export and EazyLink (needed for stage 7);
 - the z88dk Z88 target (needed for stage 9);
 - flash card commands and which slots can write flash;
 - how the real LCD makes grey; hires codes `100`-`2FF` (the notes and MAME differ);
-- which sources raise NMI and not INT; reset values of some registers (MAME sets them to 0).
+- reset values of some registers (MAME and OZvm differ; the core follows OZvm). NMI: the OZ sources say it comes from a power
+  failure, an opened flap or a card insertion; the core does not raise it yet.
 
 ## 2. Design
 
 - **Framework:** Template_MiSTer `sys/`, structure and tools as in the Elwro 800 Junior core (`rtl/`, `sim/`, `tools/compile.sh`).
 - **Processor:** T80 (the same as in the Elwro core).
-- **Clock:** PLL 39.3216 MHz = 4 x 9.8304 MHz; processor enable every 12th cycle.
+- **Clock:** PLL 39.3216 MHz = 4 x 9.8304 MHz; the processor gets every 12th cycle. Each processor clock has two memory slots
+  of 6 cycles: one for the processor, one for the LCD (as the BLINK shares the memory).
 - **BLINK:** new SystemVerilog, written from the Developers' Notes; MAME and OZvm are used to compare behaviour.
 - **Memory:** internal ROM 512 KB, internal RAM 512 KB and three slots of 1 MB make 4 MB, more than the FPGA's own memory. Plan:
   the SDRAM module holds everything; without it only a small machine could work (128 KB ROM, 128 KB RAM, no cards).
-- **Picture:** 640x64 in a small frame, sent to the MiSTer scaler; x3 fills 1920 pixels exactly. LCD colours and grey as in MAME.
+- **Picture:** the LCD is drawn into a 640x64 frame buffer, read from the screen file and the fonts as the BLINK does. The output
+  is 640x360 at 60 Hz (x3 = 1920x1080): the LCD strip in the middle and a key panel under it (F4). Colours as in OZvm.
 - **Licence:** GPL-3.0 or later (required by `sys/hps_io.sv`).
 
 ## 3. Stages
@@ -107,23 +113,23 @@ Each stage is simulated first (C++ and Verilator, picture saved to a PNG file), 
 
 | Stage | Goal | State |
 |---|---|---|
-| 1 | Processor, BLINK paging, ROM; the OZ start screen appears | not started |
-| 2 | LCD with all attributes, scaled for 1920x1080 | not started |
-| 3 | Keyboard: PC keys for Index, Menu, Help, Square, Diamond | not started |
-| 4 | Interrupts, clock set from the MiSTer, sleep and wake, speaker | not started |
-| 5 | RAM saved to the SD card | not started |
+| 1 | Processor, BLINK paging, ROM; the OZ start screen appears | simulated: all 13 original ROMs, OZ 4.3.1 and OZ 4.7 reach the Index; compiled, timing met; **not yet run on a MiSTer** |
+| 2 | LCD with all attributes, scaled for 1920x1080 | simulated: 640x360 picture with the LCD and the key panel; grey, reverse, underline and cursor seen; flash and the PipeDream map not yet seen |
+| 3 | Keyboard: PC keys for Index, Menu, Help, Square, Diamond | simulated at the matrix: BBC BASIC started with □B and a command typed; both SHIFT keys switch off and on; the PS/2 table is not yet tested |
+| 4 | Interrupts, clock set from the MiSTer, sleep and wake, speaker | interrupts, snooze and coma work in simulation; clock setting and sound not started |
+| 5 | RAM saved to the SD card | not started (the menu already has soft and hard reset) |
 | 6 | Cards in slots 1-3: RAM, EPROM, flash, with writing | not started |
 | 7 | Serial port through the MiSTer UART; file exchange with a folder on the card | not started |
 | 8 | Test of PipeDream, BBC BASIC, Diary, Calendar, Terminal | not started |
 | 9 | Developer set: C (z88dk), assembler, BBC BASIC | not started |
 
-## 4. Open questions
+## 4. Decisions (26 December 2026)
 
-1. **SDRAM:** may the core require the SDRAM module? Without it the full 4 MB does not fit.
-2. **Keys:** proposal: F1 Help, F2 Index, F3 Menu, Left Ctrl = Diamond, Left Alt = Square, Esc and Caps Lock as they are. OK?
-3. **Clock:** OZ keeps the date in RAM and reads only counters from the BLINK. Setting the date without changing the ROM needs
-   either typed keys in the Clock popdown or a write to OZ's variables in RAM. Which is acceptable?
-4. **Picture:** only the LCD in the middle of the screen, or also a help panel below it (as F1 in the Elwro core)?
-5. **Which ROM first:** OZ 4.0 UK (the MAME default) as the main test ROM? Do you own a Z88 or its ROM image?
-6. **Newer OZ (4.7.1, GPL):** support it as a second option (512 KB in slot 0)?
-7. **File exchange:** Imp-Export is in every ROM; EazyLink is only in OZ 4.3 and newer. Start with Imp-Export?
+1. The core requires the SDRAM module.
+2. Keys: F1 Help, F2 Index, F3 Menu, Ctrl = Diamond, Alt = Square; F4 shows or hides the key panel.
+3. Clock: the date may be set by typed keys or by a write to OZ's variables. The BLINK counters alone cannot do it: they
+   hold only 4 years and OZ counts from the date of its ROM.
+4. Picture: the LCD and a key panel under it.
+5. Main test ROM: OZ 4.0 UK. The other versions get a start test.
+6. OZ 4.7 (512 KB in slot 0) is supported from the start. Writing to flash in slot 0 comes with stage 6.
+7. File exchange: Imp-Export first.

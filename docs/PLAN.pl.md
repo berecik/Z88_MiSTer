@@ -2,7 +2,8 @@
 
 [In English](PLAN.md) · [Powrót do README](../README.pl.md)
 
-Stan na 26 grudnia 2026: **rozpoznanie zakończone, kodu jeszcze nie ma.** Niczego nie symulowano ani nie uruchomiono na MiSTerze.
+Stan na 26 grudnia 2026: **etapy 1 do 3 działają w symulacji i rdzeń się kompiluje; na prawdziwym MiSTerze nic jeszcze nie
+było uruchomione.** Tabela w punkcie 3 mówi, co i jak było testowane.
 
 ## 1. Wyniki rozpoznania
 
@@ -84,22 +85,27 @@ jego kodu. Jest też niepełny i zrobiony na inną płytkę. Nie kopiujemy z nie
 
 Tych stron nasze narzędzia nie mogły otworzyć (wymagają przeglądarki), więc poniższe fakty są nadal otwarte:
 
-- repozytorium źródeł OZ i jego plik licencji; źródła, licencja i formaty plików OZvm (`.epr`, `.z88`);
+- formaty plików OZvm (`.epr`, `.z88`). Sprawdzone po pierwszej wersji planu: [źródła OZ](https://bitbucket.org/cambridge/oz)
+  mają nagłówki GPL v2 lub nowszej i podają, że powstały z deasemblacji OZ 4.0 UK; OZvm 1.3.1 jest na GPL v2. Oba służą do
+  porównania zachowania;
 - format transmisji Imp-Export i EazyLink (potrzebny w etapie 7);
 - cel Z88 w z88dk (potrzebny w etapie 9);
 - polecenia kart flash i sloty, w których flash można zapisywać;
 - jak prawdziwy LCD robi szarość; kody hires `100`-`2FF` (notatki i MAME się różnią);
-- które źródła zgłaszają NMI, a nie INT; wartości niektórych rejestrów po resecie (MAME ustawia 0).
+- wartości niektórych rejestrów po resecie (MAME i OZvm się różnią; rdzeń idzie za OZvm). NMI: według źródeł OZ zgłasza je
+  zanik zasilania, otwarcie klapki albo włożenie karty; rdzeń jeszcze go nie zgłasza.
 
 ## 2. Projekt
 
 - **Szkielet:** `sys/` z Template_MiSTer, układ i narzędzia jak w rdzeniu Elwro 800 Junior (`rtl/`, `sim/`, `tools/compile.sh`).
 - **Procesor:** T80 (ten sam co w rdzeniu Elwro).
-- **Zegar:** PLL 39,3216 MHz = 4 x 9,8304 MHz; procesor dostaje co 12. cykl.
+- **Zegar:** PLL 39,3216 MHz = 4 x 9,8304 MHz; procesor dostaje co 12. cykl. Każdy takt procesora ma dwa okna dostępu do
+  pamięci po 6 cykli: jedno dla procesora, jedno dla LCD (tak jak BLINK dzieli pamięć).
 - **BLINK:** nowy kod w SystemVerilogu, pisany według Developers' Notes; MAME i OZvm służą do porównania zachowania.
 - **Pamięć:** wewnętrzny ROM 512 KB, wewnętrzny RAM 512 KB i trzy sloty po 1 MB dają 4 MB, więcej niż własna pamięć FPGA. Plan:
   wszystko trzyma moduł SDRAM; bez niego działałaby tylko mała maszyna (128 KB ROM, 128 KB RAM, bez kart).
-- **Obraz:** 640x64 w małej ramce, wysyłany do skalera MiSTera; x3 wypełnia dokładnie 1920 pikseli. Kolory LCD i szarość jak w MAME.
+- **Obraz:** LCD jest rysowany do bufora 640x64, czytany z pliku ekranu i czcionek tak, jak robi to BLINK. Wyjście to 640x360
+  przy 60 Hz (x3 = 1920x1080): pasek LCD na środku i panel klawiszy pod nim (F4). Kolory jak w OZvm.
 - **Licencja:** GPL-3.0 lub nowsza (wymaga tego `sys/hps_io.sv`).
 
 ## 3. Etapy
@@ -108,23 +114,23 @@ Każdy etap najpierw w symulacji (C++ i Verilator, obraz zapisany do pliku PNG),
 
 | Etap | Cel | Stan |
 |---|---|---|
-| 1 | Procesor, stronicowanie BLINK, ROM; pojawia się ekran startowy OZ | nie zaczęty |
-| 2 | LCD ze wszystkimi atrybutami, skalowany na 1920x1080 | nie zaczęty |
-| 3 | Klawiatura: klawisze PC dla Index, Menu, Help, Square, Diamond | nie zaczęty |
-| 4 | Przerwania, zegar ustawiany z MiSTera, uśpienie i budzenie, głośnik | nie zaczęty |
-| 5 | RAM zapisywany na karcie SD | nie zaczęty |
+| 1 | Procesor, stronicowanie BLINK, ROM; pojawia się ekran startowy OZ | symulacja: wszystkie 13 oryginalnych ROM-ów, OZ 4.3.1 i OZ 4.7 dochodzą do Indexu; skompilowane, czasy spełnione; **jeszcze nie uruchomione na MiSTerze** |
+| 2 | LCD ze wszystkimi atrybutami, skalowany na 1920x1080 | symulacja: obraz 640x360 z LCD i panelem klawiszy; widziane: szarość, odwrócenie, podkreślenie i kursor; miganie i mapa PipeDreama jeszcze nie |
+| 3 | Klawiatura: klawisze PC dla Index, Menu, Help, Square, Diamond | symulacja na poziomie matrycy: BBC BASIC uruchomiony przez □B i wpisane polecenie; oba SHIFT-y wyłączają i włączają; tabela PS/2 jeszcze nie testowana |
+| 4 | Przerwania, zegar ustawiany z MiSTera, uśpienie i budzenie, głośnik | przerwania, drzemka i śpiączka działają w symulacji; ustawianie zegara i dźwięk nie zaczęte |
+| 5 | RAM zapisywany na karcie SD | nie zaczęty (menu ma już miękki i twardy reset) |
 | 6 | Karty w slotach 1-3: RAM, EPROM, flash, z zapisem | nie zaczęty |
 | 7 | Port szeregowy przez UART MiSTera; wymiana plików z folderem na karcie | nie zaczęty |
 | 8 | Test programów PipeDream, BBC BASIC, Diary, Calendar, Terminal | nie zaczęty |
 | 9 | Zestaw dla programisty: C (z88dk), asembler, BBC BASIC | nie zaczęty |
 
-## 4. Otwarte pytania
+## 4. Decyzje (26 grudnia 2026)
 
-1. **SDRAM:** czy rdzeń może wymagać modułu SDRAM? Bez niego pełne 4 MB się nie mieszczą.
-2. **Klawisze:** propozycja: F1 Help, F2 Index, F3 Menu, lewy Ctrl = Diamond, lewy Alt = Square, Esc i Caps Lock bez zmian. Może być?
-3. **Zegar:** OZ trzyma datę w RAM, a z BLINK czyta tylko liczniki. Ustawienie daty bez zmiany ROM-u wymaga albo wpisania klawiszy
-   w programie Clock, albo zapisu do zmiennych OZ w RAM. Co jest dopuszczalne?
-4. **Obraz:** sam LCD na środku ekranu, czy także panel pomocy pod nim (jak F1 w rdzeniu Elwro)?
-5. **Który ROM najpierw:** OZ 4.0 UK (domyślny w MAME) jako główny ROM do testów? Czy masz Z88 albo obraz jego ROM-u?
-6. **Nowszy OZ (4.7.1, GPL):** obsłużyć jako drugą możliwość (512 KB w slocie 0)?
-7. **Wymiana plików:** Imp-Export jest w każdym ROM-ie; EazyLink dopiero od OZ 4.3. Zacząć od Imp-Export?
+1. Rdzeń wymaga modułu SDRAM.
+2. Klawisze: F1 Help, F2 Index, F3 Menu, Ctrl = Diamond, Alt = Square; F4 pokazuje albo chowa panel klawiszy.
+3. Zegar: datę można ustawić wpisywanymi klawiszami albo zapisem do zmiennych OZ. Same liczniki BLINK nie wystarczą: mieszczą
+   tylko 4 lata, a OZ liczy od daty swojego ROM-u.
+4. Obraz: LCD i panel klawiszy pod nim.
+5. Główny ROM do testów: OZ 4.0 UK. Pozostałe wersje mają test startu.
+6. OZ 4.7 (512 KB w slocie 0) jest obsługiwany od początku. Zapis do flash w slocie 0 przyjdzie z etapem 6.
+7. Wymiana plików: najpierw Imp-Export.

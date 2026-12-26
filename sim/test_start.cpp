@@ -2,7 +2,7 @@
 // Usage: test_start boot.rom result.png milliseconds [keys]
 //   keys: list of "ms:key" or "ms:key+key", separated by commas; each is held for 60 ms (HOLD=ms changes that).
 //         key = a letter, digit or name: enter esc tab space del index menu help diamond square lshift rshift caps
-//               up down left right, or rRC for row R, column C of the matrix.
+//               up down left right, or rRC for row R, column C of the matrix; reset = reset button, hardreset = with the flap open.
 // Variables: RAM=32|128|512 (KB of internal RAM, default 128), RAMFILL=byte (default 0), LCD=file (640x64 LCD as text),
 //            PCHIST=ms (count instruction addresses from that time), IOLOG=ms (list port accesses from that time), SHOTS=ms (a PNG every ms milliseconds: result-N.png).
 #include "Vz88.h"
@@ -93,7 +93,8 @@ static void png(const char *name, const unsigned char *rgb, int w, int h) {
 	auto chunk = [&](const char *type, const unsigned char *d, unsigned len) {
 		unsigned char b[4] = {(unsigned char)(len >> 24), (unsigned char)(len >> 16), (unsigned char)(len >> 8), (unsigned char)len};
 		fwrite(b, 1, 4, f); fwrite(type, 1, 4, f); if (len) fwrite(d, 1, len, f);
-		unsigned long c = crc32(crc32(0, (const Bytef *)type, 4), d, len);
+		unsigned long c = crc32(0, (const Bytef *)type, 4);
+		if (len) c = crc32(c, d, len);
 		unsigned char e[4] = {(unsigned char)(c >> 24), (unsigned char)(c >> 16), (unsigned char)(c >> 8), (unsigned char)c};
 		fwrite(e, 1, 4, f);
 	};
@@ -110,6 +111,8 @@ static int keyCode(const std::string &k) {
 	static const char *rows[8] = {"8 7 n h y 6 enter del", "i u b g t 5 up \\", "o j v f r 4 down =", "9 k c d e 3 right -",
 	                              "p m x s w 2 left ]", "0 l z a q 1 space [", "' ; , menu diamond tab lshift help",
 	                              "pound / . caps index esc square rshift"};
+	if (k == "reset") return 100;
+	if (k == "hardreset") return 101;
 	if (k.size() == 3 && k[0] == 'r' && isdigit(k[1]) && isdigit(k[2])) return (k[1] - '0') * 8 + (k[2] - '0');
 	for (int r = 0; r < 8; r++) {
 		std::istringstream in(rows[r]);
@@ -178,7 +181,17 @@ int main(int argc, char **argv) {
 	for (long ms = 0; ms < total; ms++) {
 		auto r = events.equal_range(ms);
 		for (auto i = r.first; i != r.second; ++i) {
-			if (i->second.second) keys |= 1ull << i->second.first; else keys &= ~(1ull << i->second.first);
+			int k = i->second.first;
+			if (k >= 100) { // reset button; with the flap open for a hard reset
+				if (!i->second.second) continue;
+				t->flap_open = k == 101;
+				t->reset = 1;
+				for (int j = 0; j < 100; j++) step();
+				t->reset = 0;
+				for (int j = 0; j < 65535; j++) step();
+				t->flap_open = 0;
+			}
+			else if (i->second.second) keys |= 1ull << k; else keys &= ~(1ull << k);
 		}
 		t->keys = keys;
 		if (getenv("PCHIST") && ms == atol(getenv("PCHIST"))) histOn = true;

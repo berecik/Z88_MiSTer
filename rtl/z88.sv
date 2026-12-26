@@ -110,11 +110,13 @@ reg        flap_old;
 wire       sta_time = int_time && (tsta & tmk) != 0;
 wire       sta_uart = int_uart && (uit & umk) != 0;
 wire [7:0] sta_r    = {flap_open, sta[6:5], sta_uart, sta[3:2], 1'b0, sta_time};
-wire       int_any  = int_gint && (int_r[6:2] & sta_r[6:2]) != 0 | (int_gint & sta_time);
+wire       int_wake = (int_r[6:2] & sta_r[6:2]) != 0 || sta_time;    // an enabled source is active
+wire       int_any  = int_gint && int_wake;
 assign     int_n    = ~int_any;
 assign     nmi_n    = 1'b1;
-// snooze: a keyboard read with INT.KWAIT stops the processor clock until a key goes down or an interrupt arrives
-assign     snooze   = kbd_read && int_kwait && kbd_columns == 0 && !int_any && !cpu_reset;
+// snooze: a keyboard read with INT.KWAIT stops the processor clock until a key of the chosen rows goes down or an
+// enabled interrupt source becomes active (OZ clears GINT for a snooze, so GINT does not count here)
+assign     snooze   = kbd_read && int_kwait && kbd_columns == 0 && !int_wake && !cpu_reset;
 
 // 5 ms tick of the real-time clock
 reg [17:0] tick_div;

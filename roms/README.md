@@ -28,7 +28,7 @@ These are the names and checksums used by the MAME driver
 | 3.26 | French | `z88v326fr.rom` | `218fbb72` | `6e4c590f40f5b14d66e6559807f538fb5fa91474` |
 | 4.01 | Finnish (unofficial, 2002) | `z88v401fi.rom` | `ecd7f3f6` | `bf8d3e083f1959e5a0d7e9c8d2ad0c14abd46381` |
 
-No Polish version of OZ is known. The checksums were copied from the MAME source and have not yet been compared with real files.
+No Polish version of OZ is known. The checksums were copied from the MAME source; a MAME ROM set gave the same CRC32 for all 13 files.
 
 ## Newer OZ (4.2 to 4.7.1)
 

@@ -28,7 +28,7 @@ To nazwy i sumy kontrolne używane przez sterownik MAME
 | 3.26 | francuski | `z88v326fr.rom` | `218fbb72` | `6e4c590f40f5b14d66e6559807f538fb5fa91474` |
 | 4.01 | fiński (nieoficjalny, 2002) | `z88v401fi.rom` | `ecd7f3f6` | `bf8d3e083f1959e5a0d7e9c8d2ad0c14abd46381` |
 
-Polska wersja OZ nie jest znana. Sumy kontrolne zostały przepisane ze źródeł MAME i nie były jeszcze porównane z prawdziwymi plikami.
+Polska wersja OZ nie jest znana. Sumy kontrolne zostały przepisane ze źródeł MAME; zestaw ROM-ów MAME dał te same CRC32 dla wszystkich 13 plików.
 
 ## Nowsze OZ (4.2 do 4.7.1)
 
