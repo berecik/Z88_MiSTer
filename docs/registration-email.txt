@@ -22,7 +22,7 @@ What the core does:
   switching off.
 - Original OZ ROMs 2.2 to 4.0 (128 KB) and the newer OZ 4.3.1 and 4.7 (512 KB) start; tested on hardware with OZ 4.0.
 
-Cards in slots 1-3 (RAM, EPROM, AMD and Intel flash) work. The serial port works through the MiSTer UART, with file exchange (Imp-Export) to a folder on the SD card
+Cards in slots 1-3 (RAM, EPROM, AMD and Intel flash) work. The serial port works through the MiSTer UART, with file exchange (Imp-Export) to a folder on the SD card. A developer set (C with z88dk, assembler, BBC BASIC) is in the dev folder
 (docs/PLAN.md), which also says what was tested in simulation and what on a real MiSTer.
 
 ROMs: the repository contains no ROM images. The user copies a ROM image of their own to games/Z88/boot.rom.
