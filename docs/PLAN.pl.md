@@ -2,8 +2,7 @@
 
 [In English](PLAN.md) · [Powrót do README](../README.pl.md)
 
-Stan na 26 grudnia 2026: **etapy 1 do 3 działają w symulacji i rdzeń się kompiluje; na prawdziwym MiSTerze nic jeszcze nie
-było uruchomione.** Tabela w punkcie 3 mówi, co i jak było testowane.
+Stan na 27 grudnia 2026: **etapy 1 do 3 działają w symulacji oraz, z OZ 4.0 UK, na prawdziwym MiSTerze.** Tabela w punkcie 3 mówi, co i jak było testowane.
 
 ## 1. Wyniki rozpoznania
 
@@ -114,9 +113,9 @@ Każdy etap najpierw w symulacji (C++ i Verilator, obraz zapisany do pliku PNG),
 
 | Etap | Cel | Stan |
 |---|---|---|
-| 1 | Procesor, stronicowanie BLINK, ROM; pojawia się ekran startowy OZ | symulacja: wszystkie 13 oryginalnych ROM-ów, OZ 4.3.1 i OZ 4.7 dochodzą do Indexu; skompilowane, czasy spełnione; **jeszcze nie uruchomione na MiSTerze** |
-| 2 | LCD ze wszystkimi atrybutami, skalowany na 1920x1080 | symulacja: obraz 640x360 z LCD i panelem klawiszy; widziane: szarość, odwrócenie, podkreślenie i kursor; miganie i mapa PipeDreama jeszcze nie |
-| 3 | Klawiatura: klawisze PC dla Index, Menu, Help, Square, Diamond | symulacja na poziomie matrycy: BBC BASIC uruchomiony przez □B i wpisane polecenie; oba SHIFT-y wyłączają i włączają; tabela PS/2 jeszcze nie testowana |
+| 1 | Procesor, stronicowanie BLINK, ROM; pojawia się ekran startowy OZ | symulacja: wszystkie 13 oryginalnych ROM-ów, OZ 4.3.1 i OZ 4.7 dochodzą do Indexu; skompilowane, czasy spełnione; **na MiSTerze: OZ 4.0 UK dochodzi do Indexu, miękki reset działa** (inne ROM-y tam nie próbowane) |
+| 2 | LCD ze wszystkimi atrybutami, skalowany na 1920x1080 | symulacja: obraz 640x360 z LCD i panelem klawiszy; widziane: szarość, odwrócenie, podkreślenie i kursor; miganie jeszcze nie; **na MiSTerze: ten sam obraz, z mapą PipeDreama** (widziane na zrzutach ekranu rdzenia, nie na monitorze) |
+| 3 | Klawiatura: klawisze PC dla Index, Menu, Help, Square, Diamond | symulacja na poziomie matrycy: BBC BASIC uruchomiony przez □B i wpisane polecenie; oba SHIFT-y wyłączają i włączają; **na MiSTerze** (klawisze wysyłane przez wirtualną klawiaturę): litery, cyfry, SHIFT, ENTER, ESC, F1-F4, Alt jako SQUARE, oba SHIFT-y; używane BBC BASIC, PipeDream i Clock; DIAMOND, strzałki i pozostałe znaki jeszcze nie próbowane |
 | 4 | Przerwania, zegar ustawiany z MiSTera, uśpienie i budzenie, głośnik | przerwania, drzemka i śpiączka działają w symulacji; ustawianie zegara i dźwięk nie zaczęte |
 | 5 | RAM zapisywany na karcie SD | nie zaczęty (menu ma już miękki i twardy reset) |
 | 6 | Karty w slotach 1-3: RAM, EPROM, flash, z zapisem | nie zaczęty |

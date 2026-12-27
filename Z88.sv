@@ -20,7 +20,7 @@ localparam CONF_STR = {
 	"F0,ROM,Load ROM;",
 	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
 	"O[3],Key panel (F4),On,Off;",
-	"O[5],Debug strip,On,Off;",
+	"O[5],Debug strip,Off,On;",
 	"-;",
 	"R[0],Reset;",
 	"R[4],Hard reset (erases the RAM);",
@@ -90,7 +90,7 @@ z88 z88
 	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
 	.rom_load(rom_load), .rom_wr(rom_load & ioctl_wr & !ioctl_addr[26:19]), .rom_addr(ioctl_addr[18:0]), .rom_data(ioctl_dout), .rom_busy(rom_busy),
 	.keys(keys), .help(help ^ status[3]),
-	.debug({~status[5], sdram_ready, reset, rom_load, rom_big, help, status[3], status[0], status[4]}), .flap_open(flap_open), .battery_low(1'b0),
+	.debug({status[5], sdram_ready, reset, rom_load, rom_big, help, status[3], status[0], status[4]}), .flap_open(flap_open), .battery_low(1'b0),
 	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );

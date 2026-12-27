@@ -44,6 +44,7 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 | Key panel (F4) | shows or hides the key panel |
 | Reset | the reset button of the Z88: a soft reset, files in the RAM stay |
 | Hard reset | reset with the card flap open: OZ erases the RAM |
+| Debug strip | for developers: a row of squares at the top with the state of the core (reset, SDRAM, program counter) |
 
 ## Not there yet
 

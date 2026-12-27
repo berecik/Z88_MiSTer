@@ -44,6 +44,7 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 | Key panel (F4) | pokazuje albo chowa panel klawiszy |
 | Reset | przycisk reset komputera Z88: miękki reset, pliki w RAM zostają |
 | Hard reset | reset z otwartą klapką kart: OZ kasuje RAM |
+| Debug strip | dla programistów: rząd kwadratów u góry ze stanem rdzenia (reset, SDRAM, licznik rozkazów) |
 
 ## Czego jeszcze nie ma
 

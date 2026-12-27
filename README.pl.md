@@ -5,9 +5,12 @@
 Rdzeń MiSTer FPGA komputera Cambridge Z88, przenośnego komputera firmy Cambridge Computer sir Clive'a Sinclaira (1987-88): procesor
 Z80 CMOS, układ BLINK, ekran LCD 640x64, system operacyjny OZ z programami PipeDream i BBC BASIC.
 
-**Stan: wczesny.** W symulacji rdzeń uruchamia OZ (wszystkie 13 oryginalnych ROM-ów i OZ 4.7), pokazuje Index i wykonuje BBC
-BASIC z klawiatury. Kompiluje się dla MiSTera ze spełnionymi czasami, ale **nie był jeszcze uruchomiony na prawdziwym
-MiSTerze**. Nie ma jeszcze ustawiania zegara, zapisu RAM, kart ani portu szeregowego. Zobacz [plan](docs/PLAN.pl.md) i
+**Stan: wczesny, ale działa.** Na prawdziwym MiSTerze (z modułem SDRAM) OZ 4.0 startuje, pokazuje Index i uruchamia BBC
+BASIC, PipeDream i Clock z klawiatury PC. W symulacji wszystkie 13 oryginalnych ROM-ów i OZ 4.7 dochodzą do Indexu. Nie ma
+jeszcze ustawiania zegara, zapisu RAM, kart ani portu szeregowego.
+
+![Index na MiSTerze](docs/img/mister-index.png)
+ Zobacz [plan](docs/PLAN.pl.md) i
 [instrukcję](docs/USER_GUIDE.pl.md).
 
 ## Foldery
