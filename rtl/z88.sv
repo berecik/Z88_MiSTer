@@ -10,9 +10,9 @@ module z88
 	output            ce_pix,           // 19.6608 MHz
 	// memory sizes: mask of the bank number inside the internal ROM and RAM (07 = 128 KB, 1F = 512 KB)
 	input       [4:0] rom_mask, ram_mask,
-	// cards in slots 1-3: type (0 none, 1 RAM, 2 ROM) and bank mask (01 = 32 KB ... 3F = 1 MB)
-	input       [1:0] slot_type[1:3],
-	input       [5:0] slot_mask[1:3],
+	// cards in slots 1-3: type of the chip (0 EPROM, 1 RAM, 2 AMD flash, 3 Intel flash); the card is there when its
+	// file is mounted (disks 1-3)
+	input       [1:0] card_type[1:3],
 	// memory, 4 MB: [21:20] slot, [19:0] address in the slot (slot 0: ROM in the lower half, RAM in the upper half)
 	output reg        mem_req, mem_we,
 	output reg [21:0] mem_addr,
@@ -33,18 +33,19 @@ module z88
 	input      [64:0] rtc,
 	input             rtc_on, rtc_oz43,
 	input             battery_low,
-	// internal RAM in a file on the SD card (disk 0 of hps_io); ram_save starts a save
-	input             img_mounted, img_readonly,
+	// internal RAM (disk 0 of hps_io) and cards (disks 1-3) in files on the SD card; ram_save starts a save
+	input       [3:0] img_mounted,
+	input             img_readonly,
 	input      [63:0] img_size,
 	output     [31:0] sd_lba,
-	output            sd_rd, sd_wr,
-	input             sd_ack,
+	output      [3:0] sd_rd, sd_wr,
+	input       [3:0] sd_ack,
 	input       [8:0] sd_buff_addr,
 	input       [7:0] sd_buff_dout,
 	output      [7:0] sd_buff_din,
 	input             sd_buff_wr,
 	input             ram_save,
-	output            ram_busy, ram_mounted,
+	output            ram_busy,
 	// serial port
 	input             rxd, cts, dcd,
 	output            txd, rts,
@@ -65,7 +66,10 @@ wire        m1_n /*verilator public_flat_rd*/, mreq_n /*verilator public_flat_rd
 wire [211:0] cpu_regs /*verilator public_flat_rd*/;
 wire  [7:0] reg_i = cpu_regs[39:32];
 reg   [7:0] cpu_mem_q /*verilator public_flat_rd*/;
-wire        ram_loading, ram_saving;
+wire        ram_loading, ram_copy, card_flap;
+wire        flap = flap_open | card_flap;
+wire  [3:1] card_present;
+wire  [5:0] card_mask[1:3];
 reg         paused = 0;           // the memory slot of the processor belongs to the RAM file
 wire        cpu_reset = reset | rom_load | ram_loading;
 wire        snooze /*verilator public_flat_rd*/, int_n /*verilator public_flat_rd*/, nmi_n;
@@ -127,7 +131,7 @@ reg        flap_old;
 // interrupts
 wire       sta_time = int_time && (tsta & tmk) != 0;
 wire       sta_uart = int_uart && (uit & umk) != 0;
-wire [7:0] sta_r    = {flap_open, sta[6:5], sta_uart, sta[3:2], 1'b0, sta_time};
+wire [7:0] sta_r    = {flap, sta[6:5], sta_uart, sta[3:2], 1'b0, sta_time};
 wire       int_wake = (int_r[6:2] & sta_r[6:2]) != 0 || sta_time;    // an enabled source is active
 wire       int_any  = int_gint && int_wake;
 assign     int_n    = ~int_any;
@@ -171,8 +175,8 @@ always @(posedge clk) begin
 	// level interrupts, kept until acknowledged
 	if (int_key && ((coma && key_wake) || (kbd_read && int_kwait && kbd_columns != 0))) sta[2] <= 1;
 	if (battery_low) sta[3] <= 1;
-	flap_old <= flap_open;
-	if (flap_open && !flap_old) sta[5] <= 1;
+	flap_old <= flap;
+	if (flap && !flap_old) sta[5] <= 1;
 
 	if (io_wr_start) begin
 		case (port)
@@ -241,12 +245,13 @@ end
 assign speaker = com_srun ? (com_sbit ? txd : tone) : com_sbit;
 
 // ---------------------------------------------------------------------------------------------- memory map
-// Z88 address (bank, offset) -> memory address; "present" = something answers there, "writable" = RAM
+// Z88 address (bank, offset) -> memory address; "present" = something answers there, "writable" = RAM.
+// A card smaller than 1 MB repeats through its slot.
 function [23:0] map(input [7:0] bank, input [13:0] offset);
 	reg [1:0] slot;
 	slot = bank[7:6];
 	if (slot == 0) map = {1'b1, bank[5], 2'b00, bank[5], bank[4:0] & (bank[5] ? ram_mask : rom_mask), offset};
-	else           map = {slot_type[slot] != 0, slot_type[slot] == 1, slot, bank[5:0] & slot_mask[slot], offset};
+	else           map = {card_present[slot], card_present[slot] && card_type[slot] == 1, slot, bank[5:0] & card_mask[slot], offset};
 endfunction
 
 // processor: segment 0 is split into 8 KB halves
@@ -285,23 +290,53 @@ always @(posedge clk) begin
 	else date_base <= rtc_now - timer_sec;
 end
 
-// RAM file: while it loads (Z88 in reset) or saves (processor stopped between two of its clocks) the memory slot
-// of the processor is used for the copy.
+// Files: while the internal RAM loads (Z88 in reset), a card loads or anything is saved (processor stopped between
+// two of its clocks), the memory slot of the processor is used for the copy.
 wire        file_req, file_we;
-wire [18:0] file_addr;
+wire [21:0] file_addr;
 wire  [7:0] file_wdata;
 reg         file_taken = 0, file_ack = 0;
-wire        cpu_hold = paused && !cpu_reset;
+reg   [3:0] written = 0;
 ramfile ramfile
 (
 	.clk(clk), .img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
-	.save(ram_save), .loading(ram_loading), .saving(ram_saving), .mounted(ram_mounted),
+	.save(ram_save), .is_ram({card_type[3] == 1, card_type[2] == 1, card_type[1] == 1}), .written(written), .loading(ram_loading), .busy(ram_copy),
+	.flap(card_flap), .present(card_present), .bank_mask(card_mask),
 	.m_req(file_req), .m_we(file_we), .m_addr(file_addr), .m_wdata(file_wdata), .m_rdata(mem_rdata), .m_ack(file_ack)
 );
-assign ram_busy = ram_loading | ram_saving;
+assign ram_busy = ram_loading | ram_copy;
 always @(posedge clk) if (ph == 5) paused <= ram_busy;
+
+// Cards: the chip of each card follows the bytes written to it. "cpu_wr" is the first memory slot of a write.
+reg         rmw = 0, erasing = 0, id_hit;
+reg  [21:0] rmw_addr, erase_addr;
+reg   [7:0] rmw_d, rmw_q, id_q;
+reg  [20:0] erase_left;
+reg         wr_seen = 0;
+wire  [1:0] cpu_slot = cpu_bank[7:6];
+wire        cpu_wr   = ph == 6 && !mreq_n && !wr_n && !wr_seen && !paused && !rom_load && !rmw && !erasing;
+wire  [3:1] card_prog, card_erase, card_id;
+wire  [5:0] card_erase_bank[1:3];
+wire  [6:0] card_erase_banks[1:3];
+wire  [7:0] card_id_data[1:3];
+generate
+	genvar s;
+	for (s = 1; s <= 3; s = s + 1) begin : cards
+		card card
+		(
+			.clk(clk), .reset(cpu_reset | ~card_present[s]), .ctype(card_type[s]), .mask(card_mask[s]),
+			.vpp(s == 3 && com[1]), .pgm(s == 3 && com[3]),
+			.wr(cpu_wr && cpu_slot == s), .addr({cpu_bank[5:0], cpu_offset}), .data(cpu_do),
+			.prog(card_prog[s]), .erase(card_erase[s]), .erase_bank(card_erase_bank[s]), .erase_banks(card_erase_banks[s]),
+			.rd_addr(cpu_offset[7:0]), .id_mode(card_id[s]), .id_data(card_id_data[s])
+		);
+	end
+endgenerate
+// programming a byte: read it, then write "old AND new", with the processor stopped for one of its clocks;
+// erasing: write FF over the sector with the processor stopped (20 ms for 64 KB)
+wire        cpu_hold = (paused | rmw | erasing) && !cpu_reset;
 
 // SDRAM refresh: the LCD may ask for memory in every one of its slots, so every 16th LCD slot is kept for a refresh
 // (205 thousand a second; the chip needs 128 thousand). The LCD does not see that slot at all.
@@ -317,10 +352,17 @@ wire  [3:0] rom_count = rom_wp - rom_rp;
 wire [26:0] rom_head  = rom_fifo[rom_rp];
 assign      rom_busy  = rom_count >= 6;
 
+integer n;
 always @(posedge clk) begin
 	mem_req     <= 0;
 	mem_we      <= 0;
 	mem_refresh <= 0;
+	written     <= 0;
+	for (n = 1; n <= 3; n = n + 1) if (card_erase[n]) begin
+		erasing    <= 1;
+		erase_addr <= {n[1:0], card_erase_bank[n], 14'd0};
+		erase_left <= {card_erase_banks[n], 14'd0};
+	end
 	if (rom_wr) begin
 		rom_fifo[rom_wp] <= {rom_addr, rom_data};
 		rom_wp           <= rom_wp + 1'd1;
@@ -331,6 +373,9 @@ always @(posedge clk) begin
 		date_hit    <= date_sel;
 		date_byte   <= date_idx[2:0];
 		file_taken <= 0;
+		wr_seen    <= !mreq_n && !wr_n;
+		id_hit     <= cpu_slot != 0 && card_id[cpu_slot];
+		id_q       <= card_id_data[cpu_slot];
 		if (rom_load) begin
 			if (rom_count != 0) begin
 				mem_req   <= 1;
@@ -340,11 +385,29 @@ always @(posedge clk) begin
 				rom_rp    <= rom_rp + 1'd1;
 			end
 		end
+		else if (rmw) begin
+			mem_req   <= 1;
+			mem_we    <= 1;
+			mem_addr  <= rmw_addr;
+			mem_wdata <= rmw_q;
+			rmw       <= 0;
+			written[rmw_addr[21:20]] <= 1;
+		end
+		else if (erasing) begin
+			mem_req    <= 1;
+			mem_we     <= 1;
+			mem_addr   <= erase_addr;
+			mem_wdata  <= 8'hFF;
+			erase_addr <= erase_addr + 1'd1;
+			erase_left <= erase_left - 1'd1;
+			if (erase_left == 1) erasing <= 0;
+			written[erase_addr[21:20]] <= 1;
+		end
 		else if (paused) begin
 			if (file_req && !file_ack) begin
 				mem_req    <= 1;
 				mem_we     <= file_we;
-				mem_addr   <= {3'b001, file_addr};
+				mem_addr   <= file_addr;
 				mem_wdata  <= file_wdata;
 				file_taken <= 1;
 			end
@@ -358,10 +421,19 @@ always @(posedge clk) begin
 			mem_we    <= cpu_map[22];
 			mem_addr  <= cpu_map[21:0];
 			mem_wdata <= cpu_do;
+			if (cpu_map[22]) written[cpu_slot] <= 1;
+			if (cpu_wr && cpu_slot != 0 && card_prog[cpu_slot]) begin   // read the old byte first
+				mem_req  <= 1;
+				mem_we   <= 0;
+				rmw      <= 1;
+				rmw_addr <= cpu_map[21:0];
+				rmw_d    <= cpu_do;
+			end
 		end
 	end
 	if (ph == 0) begin              // LCD slot
-		if (!mreq_n && !rd_n && !paused) cpu_mem_q <= date_hit ? date_base[date_byte*8 +: 8] : cpu_present ? mem_rdata : 8'hFF;
+		if (rmw) rmw_q <= mem_rdata & rmw_d;
+		if (!mreq_n && !rd_n && !paused) cpu_mem_q <= id_hit ? id_q : date_hit ? date_base[date_byte*8 +: 8] : cpu_present ? mem_rdata : 8'hFF;
 		lcd_present <= lcd_map[23];
 		if (rom_load && rom_count >= 8) begin
 			mem_req   <= 1;

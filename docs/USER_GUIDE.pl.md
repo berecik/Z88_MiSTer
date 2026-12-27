@@ -26,6 +26,31 @@ Prawdziwy Z88 trzyma pliki w pamięci RAM podtrzymywanej bateriami. Rdzeń trzym
 - Bez tego pliku rdzeń działa, ale wszystko ginie po jego zamknięciu.
 - „Mount RAM file” w menu wybiera inny plik. Kopia `boot.vhd` to kopia zapasowa całego Z88.
 
+## Karty w slotach 1-3
+
+Karta to plik z zawartością jej układu, od pierwszego do ostatniego bajtu, bez nagłówka (tak samo jak pliki `.epr`
+emulatora OZvm). Rozmiar: od 32 KB do 1 MB (potęga dwójki); mniejsza karta powtarza się w całym slocie, jak w prawdziwym
+Z88.
+
+1. W menu otwórz **Cards in slots 1-3**.
+2. Najpierw wybierz **układ** (chip) slotu, potem zamontuj plik pozycją **Card in slot N**.
+3. Żeby wyjąć kartę, stań na tej samej pozycji i naciśnij Backspace.
+
+| Układ | Co to jest | Zapis |
+|---|---|---|
+| EPROM | karty z programami i karty plików EPROM | tylko w slocie 3, poleceniami EPROM Filera (jak w prawdziwym Z88); bity można tylko kasować do zera, kasownika nie ma |
+| RAM | karta RAM; nowa to plik wypełniony zerami | tak; Z88 jest resetowany przy wkładaniu i wyjmowaniu, bo OZ przyjmuje karty RAM tylko przy resecie |
+| Flash AMD | AMD 29F010B (128 KB), 29F040B (512 KB), 29F080B (1 MB); nowa to plik wypełniony FF | tak, w każdym slocie |
+| Flash Intel | Intel 28F004S5 (512 KB), 28F008SA (1 MB); nowa to plik wypełniony FF | tylko w slocie 3 (potrzebuje napięcia programującego, jak w prawdziwym Z88) |
+
+Przy pozostałych kartach rdzeń otwiera klapkę kart, zmienia kartę i zamyka klapkę, więc OZ zauważa zmianę.
+
+Pliki `games/Z88/boot1.vhd`, `boot2.vhd` i `boot3.vhd` trafiają do slotów 1, 2 i 3 przy starcie rdzenia. Typy układów są
+pamiętane razem z innymi ustawieniami (zapisz je w menu MiSTera).
+
+**Zmienione karty są zapisywane do swoich plików przy otwarciu menu (F12)**, tak jak wewnętrzny RAM. Plik, który na karcie
+SD jest tylko do odczytu, nigdy nie jest zapisywany.
+
 ## Ekran
 
 Rdzeń wysyła obraz 640x360, który ekran 1920x1080 pokazuje powiększony dokładnie 3 razy. LCD komputera Z88 (640x64) to pasek
@@ -53,6 +78,7 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 | Pozycja | Znaczenie |
 |---|---|
 | Load ROM | wczytuje inny obraz ROM-u i uruchamia Z88 od nowa |
+| Cards in slots 1-3 | strona z plikiem karty i typem układu każdego slotu (patrz wyżej) |
 | Mount RAM file | wybiera plik, który trzyma RAM; jest od razu wczytywany |
 | Save RAM to the file now | zapisuje RAM do pliku (otwarcie menu robi to samo) |
 | Internal RAM | 512 KB, 128 KB albo 32 KB; działa po resecie |
@@ -64,4 +90,4 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 
 ## Czego jeszcze nie ma
 
-Zobacz [plan](PLAN.pl.md): nie ma kart w slotach ani portu szeregowego.
+Zobacz [plan](PLAN.pl.md): nie ma jeszcze portu szeregowego ani wymiany plików z kartą SD.

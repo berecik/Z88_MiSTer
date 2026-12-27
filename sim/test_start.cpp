@@ -36,21 +36,26 @@ static void memory() { // answers in the clock after the request, well inside th
 	addr = t->mem_addr;
 	data = t->mem_wdata;
 }
-// The MiSTer side of disk 0, as hps_io does it: "ack" rises, 512 bytes go one way or the other, "ack" falls.
-static std::vector<unsigned char> disk;
-static unsigned long diskReads, diskWrites;
+// The MiSTer side of disks 0-3, as hps_io does it: "ack" rises, 512 bytes go one way or the other, "ack" falls.
+static std::vector<unsigned char> disks[4];
+static unsigned long diskReads[4], diskWrites[4];
 static void sdcard() {
-	static int state, i, gap;
+	static int state, i, gap, d;
 	static bool wr;
 	static unsigned lba;
 	t->sd_buff_wr = 0;
 	if (gap) { gap--; return; }
+	std::vector<unsigned char> &disk = disks[d];
 	switch (state) {
 	case 0:
-		if (t->sd_rd || t->sd_wr) { wr = t->sd_wr; lba = t->sd_lba; state = 1; gap = 40; }
+		if (t->sd_rd || t->sd_wr) {
+			int m = t->sd_rd | t->sd_wr;
+			d = m & 1 ? 0 : m & 2 ? 1 : m & 4 ? 2 : 3;
+			wr = t->sd_wr >> d & 1; lba = t->sd_lba; state = 1; gap = 40;
+		}
 		break;
 	case 1:
-		t->sd_ack = 1; i = 0; state = 2; gap = 20;
+		t->sd_ack = 1 << d; i = 0; state = 2; gap = 20;
 		break;
 	case 2:
 		t->sd_buff_addr = i;
@@ -67,7 +72,7 @@ static void sdcard() {
 		break;
 	case 4:
 		t->sd_ack = 0; state = 0; gap = 20;
-		if (wr) diskWrites++; else diskReads++;
+		if (wr) diskWrites[d]++; else diskReads[d]++;
 		break;
 	}
 }
@@ -206,12 +211,21 @@ int main(int argc, char **argv) {
 	t->debug = getenv("DEBUG") ? 0x100 : 0;
 	t->rxd = 1; t->cts = 0; t->dcd = 0;
 	t->rtc_oz43 = romSize > (128 << 10);
-	// RAM file: DISKIN=file is mounted MOUNTAT ms after the start (DISKIN=new:KB makes an empty one); SAVEAT=ms starts a save; DISKOUT=file gets the result
-	const char *diskIn = getenv("DISKIN");
-	long mountAt = getenv("MOUNTAT") ? atol(getenv("MOUNTAT")) : 300, saveAt = getenv("SAVEAT") ? atol(getenv("SAVEAT")) : 0;
-	if (diskIn) {
-		if (!strncmp(diskIn, "new:", 4)) disk.assign(atol(diskIn + 4) << 10, 0);
-		else { FILE *d = fopen(diskIn, "rb"); if (!d) { perror(diskIn); return 1; } disk.resize(1 << 20); disk.resize(fread(disk.data(), 1, disk.size(), d)); fclose(d); }
+	// Files: DISKIN=file is the internal RAM, mounted MOUNTAT ms after the start (new:KB makes an empty one, newff:KB one
+	// filled with FF); DISK1IN-DISK3IN are the cards, mounted at MOUNT1AT.. (default 300), of chip type CARD1-CARD3
+	// (0 EPROM, 1 RAM, 2 AMD flash, 3 Intel flash); SAVEAT=ms starts a save; DISKOUT, DISK1OUT.. get the results.
+	const char *diskIn[4];
+	long mountAt[4], saveAt = getenv("SAVEAT") ? atol(getenv("SAVEAT")) : 0;
+	for (int d = 0; d < 4; d++) {
+		std::string n = d ? std::to_string(d) : "";
+		diskIn[d] = getenv(("DISK" + n + "IN").c_str());
+		const char *at = getenv(("MOUNT" + n + "AT").c_str());
+		mountAt[d] = at ? atol(at) : 300;
+		if (d) { const char *c = getenv(("CARD" + n).c_str()); t->card_type[d - 1] = c ? atoi(c) : 0; }
+		if (!diskIn[d]) continue;
+		if (!strncmp(diskIn[d], "new:", 4)) disks[d].assign(atol(diskIn[d] + 4) << 10, 0);
+		else if (!strncmp(diskIn[d], "newff:", 6)) disks[d].assign(atol(diskIn[d] + 6) << 10, 0xFF);
+		else { FILE *f2 = fopen(diskIn[d], "rb"); if (!f2) { perror(diskIn[d]); return 1; } disks[d].resize(1 << 20); disks[d].resize(fread(disks[d].data(), 1, disks[d].size(), f2)); fclose(f2); }
 	}
 	const char *rtcText = getenv("RTC"); // time of the MiSTer as YYMMDDhhmmss (BCD digits), sent RTCAT ms after the start
 	long rtcAt = getenv("RTCAT") ? atol(getenv("RTCAT")) : 0;
@@ -258,8 +272,8 @@ int main(int argc, char **argv) {
 			t->rtc[0] = (uint32_t)v; t->rtc[1] = (uint32_t)(v >> 32); t->rtc[2] ^= 1;
 			t->rtc_on = 1;
 		}
-		if (diskIn && ms == mountAt) { // the MiSTer mounts the RAM file
-			t->img_size = disk.size(); t->img_readonly = 0; t->img_mounted = 1;
+		for (int d = 0; d < 4; d++) if (diskIn[d] && ms == mountAt[d]) { // the MiSTer mounts a file
+			t->img_size = disks[d].size(); t->img_readonly = 0; t->img_mounted = 1 << d;
 			step(); step();
 			t->img_mounted = 0;
 		}
@@ -272,12 +286,13 @@ int main(int argc, char **argv) {
 	png(argv[2], shown.data(), W, H);
 	if (spkEdges) printf("speaker: %lu edges in %.1f ms, %.0f Hz\n", spkEdges, (spkLast - spkFirst) / 39321.6, spkEdges / 2.0 / ((spkLast - spkFirst) / 39321600.0));
 	else printf("speaker: silent\n");
-	if (diskIn) {
-		printf("RAM file: %lu blocks read, %lu written, core busy at the end: %d\n", diskReads, diskWrites, t->ram_busy);
-		size_t n = 0, bad = 0;
-		for (size_t i = 0; i < disk.size() && i < (512 << 10); i++, n++) if (disk[i] != mem[0x080000 + (i & ((size_t)ramK << 10) - 1)]) bad++;
-		printf("RAM file against the memory now: %zu of %zu bytes differ\n", bad, n);
-		if (getenv("DISKOUT")) { FILE *o = fopen(getenv("DISKOUT"), "wb"); fwrite(disk.data(), 1, disk.size(), o); fclose(o); }
+	for (int d = 0; d < 4; d++) if (diskIn[d]) {
+		std::vector<unsigned char> &disk = disks[d];
+		size_t n = 0, bad = 0, base2 = d ? (size_t)d << 20 : 0x080000, mask = d ? disk.size() - 1 : ((size_t)ramK << 10) - 1;
+		for (size_t i = 0; i < disk.size() && i < (d ? 1024u << 10 : 512u << 10); i++, n++) if (disk[i] != mem[base2 + (i & mask)]) bad++;
+		printf("disk %d: %lu blocks read, %lu written, core busy at the end: %d; %zu of %zu bytes differ from the memory now\n", d, diskReads[d], diskWrites[d], t->ram_busy, bad, n);
+		std::string n2 = d ? std::to_string(d) : "";
+		if (getenv(("DISK" + n2 + "OUT").c_str())) { FILE *o = fopen(getenv(("DISK" + n2 + "OUT").c_str()), "wb"); fwrite(disk.data(), 1, disk.size(), o); fclose(o); }
 	}
 	if (getenv("MEMDUMP")) { // the whole 4 MB memory, as the core addresses it (internal RAM at 0x080000)
 		FILE *o = fopen(getenv("MEMDUMP"), "wb");

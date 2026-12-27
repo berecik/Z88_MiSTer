@@ -20,6 +20,15 @@ localparam CONF_STR = {
 	"-;",
 	"F0,ROM,Load ROM;",
 	"S0,VHD,Mount RAM file;",
+	"P1,Cards in slots 1-3;",
+	"P1S1,VHDEPR,Card in slot 1;",
+	"P1O[9:8],Slot 1 chip,EPROM,RAM,Flash AMD,Flash Intel;",
+	"P1-;",
+	"P1S2,VHDEPR,Card in slot 2;",
+	"P1O[11:10],Slot 2 chip,EPROM,RAM,Flash AMD,Flash Intel;",
+	"P1-;",
+	"P1S3,VHDEPR,Card in slot 3;",
+	"P1O[13:12],Slot 3 chip,EPROM,RAM,Flash AMD,Flash Intel;",
 	"R[7],Save RAM to the file now;",
 	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
 	"O[6],Clock,From MiSTer,Z88 only;",
@@ -36,7 +45,8 @@ wire   [1:0] buttons;
 wire [127:0] status;
 wire  [10:0] ps2_key;
 wire  [64:0] rtc;
-wire         img_mounted, img_readonly, sd_rd, sd_wr, sd_ack, sd_buff_wr;
+wire         img_readonly, sd_buff_wr;
+wire   [3:0] img_mounted, sd_rd, sd_wr, sd_ack;
 wire  [63:0] img_size;
 wire  [31:0] sd_lba;
 wire  [13:0] sd_buff_addr;
@@ -45,15 +55,15 @@ wire  [15:0] ioctl_index;
 wire  [26:0] ioctl_addr;
 wire   [7:0] ioctl_dout;
 
-hps_io #(.CONF_STR(CONF_STR)) hps_io
+hps_io #(.CONF_STR(CONF_STR), .VDNUM(4)) hps_io
 (
 	.clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .EXT_BUS(), .gamma_bus(),
 	.buttons(buttons), .status(status), .status_menumask(16'd0),
 	.ioctl_download(ioctl_download), .ioctl_wr(ioctl_wr), .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout), .ioctl_wait(rom_busy),
 	.ps2_key(ps2_key), .RTC(rtc),
 	.img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
-	.sd_lba('{sd_lba}), .sd_blk_cnt('{6'd0}), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
-	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din('{sd_buff_din}), .sd_buff_wr(sd_buff_wr)
+	.sd_lba('{sd_lba, sd_lba, sd_lba, sd_lba}), .sd_blk_cnt('{6'd0, 6'd0, 6'd0, 6'd0}), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din('{sd_buff_din, sd_buff_din, sd_buff_din, sd_buff_din}), .sd_buff_wr(sd_buff_wr)
 );
 
 pll pll(.refclk(CLK_50M), .rst(1'b0), .outclk_0(clk_sys), .locked(pll_locked));  // 39.3216 MHz
@@ -100,7 +110,7 @@ z88 z88
 (
 	.clk(clk_sys), .reset(reset), .ce_pix(ce_pix),
 	.rom_mask(rom_big ? 5'h1F : 5'h07), .ram_mask(status[2:1] == 0 ? 5'h1F : status[2:1] == 1 ? 5'h07 : 5'h01),
-	.slot_type('{2'd0, 2'd0, 2'd0}), .slot_mask('{6'd0, 6'd0, 6'd0}),
+	.card_type('{status[9:8], status[11:10], status[13:12]}),
 	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
 	.rom_load(rom_load), .rom_wr(rom_load & ioctl_wr & !ioctl_addr[26:19]), .rom_addr(ioctl_addr[18:0]), .rom_data(ioctl_dout), .rom_busy(rom_busy),
 	.keys(keys), .help(help ^ status[3]),
@@ -109,7 +119,7 @@ z88 z88
 	.img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr[8:0]), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
-	.ram_save(OSD_STATUS | status[7]), .ram_busy(ram_busy), .ram_mounted(),
+	.ram_save(OSD_STATUS | status[7]), .ram_busy(ram_busy),
 	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );

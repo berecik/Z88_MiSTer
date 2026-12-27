@@ -8,7 +8,8 @@ Z80 CMOS, układ BLINK, ekran LCD 640x64, system operacyjny OZ z programami Pipe
 **Stan: da się używać, nie jest kompletny.** Na prawdziwym MiSTerze (z modułem SDRAM) OZ 4.0 startuje, pokazuje Index
 i uruchamia BBC BASIC, PipeDream i Clock z klawiatury PC. Zegar idzie za MiSTerem, a RAM jest trzymany w pliku na karcie SD,
 więc pliki przetrwają wyłączenie. W symulacji wszystkie 13 oryginalnych ROM-ów oraz OZ 4.3.1 i 4.7 dochodzą do Indexu.
-Jeszcze nie ma: kart w slotach 1-3 i portu szeregowego. Co i gdzie było testowane: [plan](docs/PLAN.pl.md).
+Karty w slotach 1-3 (RAM, EPROM, flash) działają w symulacji
+i nie były jeszcze próbowane na MiSTerze. Jeszcze nie ma: portu szeregowego. Co i gdzie było testowane: [plan](docs/PLAN.pl.md).
 
 ## Instalacja
 

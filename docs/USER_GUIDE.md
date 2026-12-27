@@ -26,6 +26,31 @@ A real Z88 keeps its files in battery-backed RAM. The core keeps that RAM in the
 - Without the file the core works, but everything is lost when it is closed.
 - "Mount RAM file" in the menu chooses another file. A copy of `boot.vhd` is a backup of the whole Z88.
 
+## Cards in slots 1-3
+
+A card is a file with the contents of its chip, from the first byte to the last, without any header (the same as the
+`.epr` files of the OZvm emulator). Its size is 32 KB to 1 MB (a power of two); a smaller card repeats through its slot,
+as in a real Z88.
+
+1. In the menu open **Cards in slots 1-3**.
+2. Choose the **chip** of the slot first, then mount the file with **Card in slot N**.
+3. To take the card out, go to the same entry and press Backspace.
+
+| Chip | What it is | Writing |
+|---|---|---|
+| EPROM | application cards and EPROM file cards | only in slot 3, by the EPROM commands of the Filer (as in a real Z88); bits can only be cleared, there is no eraser |
+| RAM | RAM card; a new one is a file filled with zeros | yes; the Z88 is reset when the card goes in or out, because OZ takes RAM cards only at a reset |
+| Flash AMD | AMD 29F010B (128 KB), 29F040B (512 KB), 29F080B (1 MB); a new one is a file filled with FF | yes, in every slot |
+| Flash Intel | Intel 28F004S5 (512 KB), 28F008SA (1 MB); a new one is a file filled with FF | only in slot 3 (it needs the programming voltage, as in a real Z88) |
+
+For the other cards the core opens the card flap, changes the card and closes the flap, so OZ notices the change.
+
+Files named `games/Z88/boot1.vhd`, `boot2.vhd` and `boot3.vhd` are put into slots 1, 2 and 3 when the core starts. The chip
+types are kept with the other settings (save them in the MiSTer menu).
+
+**Changed cards are written back to their files when you open the menu (F12)**, like the internal RAM. A file that is
+read-only on the SD card is never written.
+
 ## The screen
 
 The core sends a 640x360 picture, which a 1920x1080 screen shows enlarged exactly 3 times. The Z88 LCD (640x64) is the strip near
@@ -53,6 +78,7 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 | Entry | Meaning |
 |---|---|
 | Load ROM | loads another ROM image and restarts the Z88 |
+| Cards in slots 1-3 | a page with the card file and the chip type of each slot (see above) |
 | Mount RAM file | chooses the file that holds the RAM; it is loaded at once |
 | Save RAM to the file now | writes the RAM to the file (opening the menu does the same) |
 | Internal RAM | 512 KB, 128 KB or 32 KB; takes effect after a reset |
@@ -64,4 +90,4 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 
 ## Not there yet
 
-See the [plan](PLAN.md): there are no cards in the slots and no serial port.
+See the [plan](PLAN.md): there is no serial port and no file exchange with the SD card yet.
