@@ -7,7 +7,7 @@ processor, the BLINK gate array, a 640x64 LCD, the OZ operating system with Pipe
 
 **State: early, but it runs.** On a real MiSTer (with an SDRAM module) OZ 4.0 starts, shows the Index and runs BBC BASIC,
 PipeDream and the Clock from a PC keyboard. In simulation all 13 original ROMs and OZ 4.7 reach the Index, and the
-clock follows the MiSTer (in simulation only so far). No saved RAM, cards or serial port yet.
+clock follows the MiSTer (seen on a real MiSTer with OZ 4.0). No saved RAM, cards or serial port yet.
 
 ![The Index on a MiSTer](docs/img/mister-index.png)
  See the [plan](docs/PLAN.md) and the [user guide](docs/USER_GUIDE.md).
