@@ -29,10 +29,16 @@ int main(int argc, char **argv) {
 	t->reset = 0;
 	long ms = atol(argv[2]);
 	unsigned long lit = 0;
+	unsigned refAt = 0, worst = ~0u;   // refresh commands in each 64 ms after the first 300 ms: a chip needs 8192
 	for (long i = 0; i < ms * 39322; i++) {
 		step();
 		if (t->ce_pix && !t->hblank && !t->vblank && t->r == 0x46) lit++;   // dark LCD pixels drawn
+		if (i % (64 * 39322) == 0 && i >= 300 * 39322) {
+			if (i > 364 * 39322 && t->refreshes - refAt < worst) worst = t->refreshes - refAt;
+			refAt = t->refreshes;
+		}
 	}
-	printf("%ld ms, LCD %s, dark pixels drawn %lu, SDRAM errors %u\n", ms, t->lcd_on ? "on" : "off", lit, t->errors);
-	return t->errors != 0;
+	bool starved = worst != ~0u && worst < 8192;
+	printf("%ld ms, LCD %s, dark pixels drawn %lu, SDRAM errors %u, fewest refreshes in 64 ms: %u (a chip needs 8192)%s\n", ms, t->lcd_on ? "on" : "off", lit, t->errors, worst, starved ? "  TOO FEW" : "");
+	return t->errors != 0 || starved;
 }

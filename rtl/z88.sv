@@ -245,6 +245,12 @@ reg   [7:0] lcd_q;
 
 reg         cpu_present /*verilator public_flat_rd*/, lcd_present;
 
+// SDRAM refresh: the LCD may ask for memory in every one of its slots, so every 16th LCD slot is kept for a refresh
+// (205 thousand a second; the chip needs 128 thousand). The LCD does not see that slot at all.
+reg   [3:0] refresh_cnt = 0;
+wire        lcd_turn = refresh_cnt != 0;
+reg         lcd_turn_q;
+
 // ROM loader: a small queue, because the bytes may come faster than one per slot. With 8 or more bytes waiting the
 // LCD slot writes too (the LCD is in reset then); "rom_busy" asks the sender to pause.
 reg  [26:0] rom_fifo[16];     // {address, data}
@@ -294,13 +300,16 @@ always @(posedge clk) begin
 			mem_wdata <= rom_head[7:0];
 			rom_rp    <= rom_rp + 1'd1;
 		end
-		else begin
+		else if (lcd_turn) begin
 			mem_req     <= lcd_req & lcd_map[23];
 			mem_addr    <= lcd_map[21:0];
 			mem_refresh <= ~(lcd_req & lcd_map[23]);
 		end
+		else mem_refresh <= 1;
+		refresh_cnt <= refresh_cnt + 1'd1;
 	end
 	if (ph == 6) lcd_q <= lcd_present ? mem_rdata : 8'hFF;
+	if (ph == 0) lcd_turn_q <= lcd_turn;
 end
 
 // debug: the first byte the processor reads after reset
@@ -324,7 +333,7 @@ end
 
 lcd lcd
 (
-	.clk(clk), .reset(cpu_reset), .slot_req(ph == 0), .slot_ack(ph == 7),
+	.clk(clk), .reset(cpu_reset), .slot_req(ph == 0 && lcd_turn), .slot_ack(ph == 7 && lcd_turn_q),
 	.lores0({pb0, 9'd0}), .lores1({pb1, 12'd0}), .hires0({pb2, 13'd0}), .hires1({pb3, 11'd0}), .sbf({sbr, 11'd0}),
 	.flash_empty(flash_empty), .cursor_inv(cursor_inv),
 	.mem_req(lcd_req), .mem_addr(lcd_addr), .mem_q(lcd_q),

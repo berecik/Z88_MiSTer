@@ -7,7 +7,8 @@ module sdram_model
 	input  [12:0] SDRAM_A,
 	input   [1:0] SDRAM_BA,
 	inout  [15:0] SDRAM_DQ,
-	output reg [31:0] errors = 0
+	output reg [31:0] errors = 0,
+	output reg [31:0] refreshes = 0    // number of AUTO REFRESH commands, for the test bench
 );
 reg [15:0] mem[0:2097151];
 reg [12:0] row;
@@ -59,6 +60,7 @@ always @(posedge SDRAM_CLK) begin
 		3'b001: begin  // AUTO REFRESH
 			if (row_open || edge_no < free_at) begin errors <= errors + 1; $display("SDRAM model: REFRESH too early"); end
 			free_at <= edge_no + 3;
+			refreshes <= refreshes + 1;
 		end
 		3'b000: begin  // MODE REGISTER
 			if (SDRAM_A[6:4] != 2 || SDRAM_A[2:0] != 0) begin errors <= errors + 1; $display("SDRAM model: unexpected mode %x", SDRAM_A); end
@@ -88,7 +90,7 @@ module z88_sdram
 	input   [7:0] rom_data,
 	output        rom_busy, ready, lcd_on, ce_pix, hblank, vblank,
 	output  [7:0] r, g, b,
-	output [31:0] errors
+	output [31:0] errors, refreshes
 );
 wire        mem_req, mem_we, mem_refresh;
 wire [21:0] mem_addr;
