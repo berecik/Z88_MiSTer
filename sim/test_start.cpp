@@ -56,6 +56,10 @@ static void debug() {
 	static bool oldFetch, oldIo;
 	bool fetch = !r->z88__DOT__m1_n && !r->z88__DOT__mreq_n && !r->z88__DOT__rd_n;
 	if (histOn && fetch && !oldFetch) pcHist[r->z88__DOT__cpu_bank << 16 | r->z88__DOT__a]++;
+	static int clkN = getenv("TRACECLK") ? atoi(getenv("TRACECLK")) : 0;   // print the first N clocks after reset
+	if (clkN && !t->reset) { clkN--; printf("clk q=%02X iorq=%d ph=%2d pres=%d m1=%d mreq=%d rd=%d a=%04X di=%02X | req=%d addr=%06X rdata=%02X\n", r->z88__DOT__cpu_mem_q, r->z88__DOT__iorq_n, r->z88__DOT__ph, r->z88__DOT__cpu_present, r->z88__DOT__m1_n, r->z88__DOT__mreq_n, r->z88__DOT__rd_n, (unsigned)r->z88__DOT__a, r->z88__DOT__cpu_di, t->mem_req, (unsigned)t->mem_addr, t->mem_rdata); }
+	static int traceN = getenv("TRACE") ? atoi(getenv("TRACE")) : 0;   // print the first N opcode fetches, at their end
+	if (traceN && !fetch && oldFetch) { traceN--; printf("fetch PC=%04X %02X int_n=%d iff=%d\n", (unsigned)(r->z88__DOT__cpu_regs[2] & 0xFFFF), r->z88__DOT__cpu_di, r->z88__DOT__int_n, (unsigned)(r->z88__DOT__cpu_regs[6] >> 18) & 3); }
 	oldFetch = fetch;
 	bool io = !r->z88__DOT__iorq_n && r->z88__DOT__m1_n && (!r->z88__DOT__rd_n || !r->z88__DOT__wr_n);
 	if (ioLog && !io && oldIo) {
@@ -78,7 +82,8 @@ static void step() {
 	t->clk = 1; t->eval();
 	memory();
 	video();
-	if (histOn || ioLog) debug();
+	static bool traceOn = getenv("TRACE");
+	if (histOn || ioLog || traceOn) debug();
 	t->clk = 0; t->eval();
 	tick++;
 }
@@ -158,14 +163,18 @@ int main(int argc, char **argv) {
 	t->rom_mask = romSize > (128 << 10) ? 0x1F : 0x07;
 	t->ram_mask = ramK >= 512 ? 0x1F : ramK >= 128 ? 0x07 : 0x01;
 	t->help = !getenv("NOHELP");
+	t->debug = getenv("DEBUG") ? 0x100 : 0;
 	t->rxd = 1; t->cts = 0; t->dcd = 0;
 	t->reset = 1; t->rom_load = 1;
 	for (int i = 0; i < 100; i++) step();
+	int gap = getenv("LOADGAP") ? atoi(getenv("LOADGAP")) : 4; // clocks between bytes; the sender looks at rom_busy only every 4 bytes
 	for (size_t i = 0; i < romSize; i++) { // through the loader, as hps_io does
 		t->rom_addr = i; t->rom_data = rom[i]; t->rom_wr = 1; step();
 		t->rom_wr = 0;
-		do step(); while (t->rom_busy);
+		for (int j = 1; j < gap; j++) step();
+		if ((i & 3) == 3) while (t->rom_busy) step();
 	}
+	for (int i = 0; i < 200; i++) step();
 	for (int i = 0; i < 24; i++) step();
 	for (size_t i = 0; i < romSize; i++) if (mem[i] != rom[i]) { fprintf(stderr, "ROM loader error at %zx\n", i); return 1; }
 	t->rom_load = 0;
@@ -175,7 +184,7 @@ int main(int argc, char **argv) {
 	const unsigned long perMs = 39322; // 39.3216 MHz
 	long total = atol(argv[3]);
 	unsigned long start = tick;
-	uint64_t keys = 0;
+	uint64_t keys = getenv("KEYS0") ? strtoull(getenv("KEYS0"), nullptr, 16) : 0; // keys held from the start
 	std::string base = argv[2];
 	if (base.size() > 4) base.resize(base.size() - 4);
 	for (long ms = 0; ms < total; ms++) {
@@ -200,6 +209,11 @@ int main(int argc, char **argv) {
 		if (shots && ms % shots == shots - 1) png((base + "-" + std::to_string(ms + 1) + ".png").c_str(), shown.data(), W, H);
 	}
 	png(argv[2], shown.data(), W, H);
+	if (getenv("MEMDUMP")) { // the whole 4 MB memory, as the core addresses it (internal RAM at 0x080000)
+		FILE *o = fopen(getenv("MEMDUMP"), "wb");
+		fwrite(mem.data(), 1, mem.size(), o);
+		fclose(o);
+	}
 	if (getenv("LCD")) { // the LCD strip as text: '#' on, '+' grey, '.' off
 		FILE *o = fopen(getenv("LCD"), "w");
 		for (int y = 148; y < 212; y++) {
@@ -215,7 +229,7 @@ int main(int argc, char **argv) {
 		std::multimap<unsigned long, unsigned> top;
 		for (auto &e : pcHist) top.insert({e.second, e.first});
 		int n = 0;
-		for (auto i = top.rbegin(); i != top.rend() && n < 40; ++i, n++) printf("%02X:%04X %lu\n", i->second >> 16, i->second & 0xFFFF, i->first);
+		for (auto i = top.rbegin(); i != top.rend() && n < (getenv("PCTOP") ? atoi(getenv("PCTOP")) : 40); ++i, n++) printf("%02X:%04X %lu\n", i->second >> 16, i->second & 0xFFFF, i->first);
 	}
 	printf("PC=%04X SP=%04X halt=%d snooze=%d\n", (unsigned)(t->rootp->z88__DOT__cpu_regs[2] & 0xFFFF), (unsigned)(t->rootp->z88__DOT__cpu_regs[1] >> 16), !t->rootp->z88__DOT__halt_n, t->rootp->z88__DOT__snooze);
 	printf("%ld ms, %lu frames, LCD %s\n", total, frames, t->lcd_on ? "on" : "off");

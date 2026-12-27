@@ -27,6 +27,7 @@ module z88
 	// keyboard matrix: keys[row*8 + column] = 1 when pressed (row = address line A8-A15, column = data bit)
 	input      [63:0] keys,
 	input             help,             // show the key panel under the LCD
+	input       [8:0] debug,            // [8] show the debug strip, [7:0] signals of the parent
 	input             flap_open,
 	input             battery_low,
 	// serial port
@@ -39,7 +40,7 @@ module z88
 	output            lcd_on
 );
 
-reg [3:0] ph = 0;
+reg [3:0] ph /*verilator public_flat_rd*/ = 0;
 always @(posedge clk) ph <= ph == 11 ? 4'd0 : ph + 1'd1;
 
 // ---------------------------------------------------------------------------------------------- processor
@@ -48,9 +49,9 @@ wire  [7:0] cpu_do /*verilator public_flat_rd*/;
 wire        m1_n /*verilator public_flat_rd*/, mreq_n /*verilator public_flat_rd*/, iorq_n /*verilator public_flat_rd*/, rd_n /*verilator public_flat_rd*/, wr_n /*verilator public_flat_rd*/, rfsh_n, halt_n /*verilator public_flat_rd*/;
 wire [211:0] cpu_regs /*verilator public_flat_rd*/;
 wire  [7:0] reg_i = cpu_regs[39:32];
-reg   [7:0] cpu_mem_q;
+reg   [7:0] cpu_mem_q /*verilator public_flat_rd*/;
 wire        cpu_reset = reset | rom_load;
-wire        snooze /*verilator public_flat_rd*/, int_n, nmi_n;
+wire        snooze /*verilator public_flat_rd*/, int_n /*verilator public_flat_rd*/, nmi_n;
 wire  [7:0] cpu_di /*verilator public_flat_rd*/;
 
 T80pa cpu
@@ -209,7 +210,9 @@ always @* begin
 		default: io_q = 8'h00;
 	endcase
 end
-assign cpu_di = ~iorq_n ? (m1_n ? io_q : 8'hFF) : cpu_mem_q;
+// IORQ with M1 is an interrupt acknowledge (the bus floats: FF). Right after reset the T80 holds IORQ low during its
+// first opcode fetch, together with MREQ; that is a memory read.
+assign cpu_di = (~iorq_n & mreq_n) ? (m1_n ? io_q : 8'hFF) : cpu_mem_q;
 
 // speaker: SBIT, the 3200 Hz tone or the TxD line
 reg [12:0] tone_div;
@@ -240,30 +243,34 @@ wire [21:0] lcd_addr;
 wire [23:0] lcd_map = map(lcd_addr[21:14], lcd_addr[13:0]);
 reg   [7:0] lcd_q;
 
-reg         cpu_present, lcd_present, rom_pending = 0;
-reg  [18:0] rom_a;
-reg   [7:0] rom_d;
-assign      rom_busy = rom_pending;
+reg         cpu_present /*verilator public_flat_rd*/, lcd_present;
+
+// ROM loader: a small queue, because the bytes may come faster than one per slot. With 8 or more bytes waiting the
+// LCD slot writes too (the LCD is in reset then); "rom_busy" asks the sender to pause.
+reg  [26:0] rom_fifo[16];     // {address, data}
+reg   [3:0] rom_wp = 0, rom_rp = 0;
+wire  [3:0] rom_count = rom_wp - rom_rp;
+wire [26:0] rom_head  = rom_fifo[rom_rp];
+assign      rom_busy  = rom_count >= 6;
 
 always @(posedge clk) begin
 	mem_req     <= 0;
 	mem_we      <= 0;
 	mem_refresh <= 0;
 	if (rom_wr) begin
-		rom_pending <= 1;
-		rom_a       <= rom_addr;
-		rom_d       <= rom_data;
+		rom_fifo[rom_wp] <= {rom_addr, rom_data};
+		rom_wp           <= rom_wp + 1'd1;
 	end
 
 	if (ph == 6) begin              // processor slot
 		cpu_present <= cpu_map[23];
 		if (rom_load) begin
-			if (rom_pending) begin
-				mem_req     <= 1;
-				mem_we      <= 1;
-				mem_addr    <= {3'b000, rom_a};
-				mem_wdata   <= rom_d;
-				rom_pending <= 0;
+			if (rom_count != 0) begin
+				mem_req   <= 1;
+				mem_we    <= 1;
+				mem_addr  <= {3'b000, rom_head[26:8]};
+				mem_wdata <= rom_head[7:0];
+				rom_rp    <= rom_rp + 1'd1;
 			end
 		end
 		else if (!mreq_n && !rd_n) begin
@@ -280,11 +287,28 @@ always @(posedge clk) begin
 	if (ph == 0) begin              // LCD slot
 		if (!mreq_n && !rd_n) cpu_mem_q <= cpu_present ? mem_rdata : 8'hFF;
 		lcd_present <= lcd_map[23];
-		mem_req     <= lcd_req & lcd_map[23];
-		mem_addr    <= lcd_map[21:0];
-		mem_refresh <= ~(lcd_req & lcd_map[23]);
+		if (rom_load && rom_count >= 8) begin
+			mem_req   <= 1;
+			mem_we    <= 1;
+			mem_addr  <= {3'b000, rom_head[26:8]};
+			mem_wdata <= rom_head[7:0];
+			rom_rp    <= rom_rp + 1'd1;
+		end
+		else begin
+			mem_req     <= lcd_req & lcd_map[23];
+			mem_addr    <= lcd_map[21:0];
+			mem_refresh <= ~(lcd_req & lcd_map[23]);
+		end
 	end
 	if (ph == 6) lcd_q <= lcd_present ? mem_rdata : 8'hFF;
+end
+
+// debug: the first byte the processor reads after reset
+reg [7:0] first_byte;
+reg       first_done;
+always @(posedge clk) begin
+	if (cpu_reset) first_done <= 0;
+	else if (ph == 1 && !mreq_n && !rd_n && !first_done) begin first_byte <= cpu_mem_q; first_done <= 1; end
 end
 
 // ---------------------------------------------------------------------------------------------- LCD
@@ -310,6 +334,7 @@ lcd lcd
 video video
 (
 	.clk(clk), .ce_pix(ce_pix), .lcd_on(com_lcdon), .help(help),
+	.debug({debug[7:0], com_lcdon, coma, snooze, int_gint, com_rams, 3'd0, first_byte, cpu_regs[79:64]}), .debug_on(debug[8]),
 	.fb_addr(fb_raddr), .fb_data(fb_rdata),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync)
 );

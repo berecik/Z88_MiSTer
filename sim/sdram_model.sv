@@ -1,5 +1,6 @@
 // Simple model of a 16-bit SDRAM chip for the simulator: CAS latency 2, burst length 1, bank 0, 4 MB used.
 // It checks the order and distance of the commands and reports errors. Not for synthesis.
+// As on the MiSTer SDRAM boards, the byte masks are taken from A12 (high byte) and A11 (low byte), not from the DQM pins.
 module sdram_model
 (
 	input         SDRAM_CLK, SDRAM_CKE, SDRAM_nCS, SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE, SDRAM_DQML, SDRAM_DQMH,
@@ -12,21 +13,27 @@ reg [15:0] mem[0:2097151];
 reg [12:0] row;
 reg        row_open = 0, mode_set = 0;
 integer    edge_no = 0, free_at = 0;     // free_at: first clock edge at which a new ACTIVE or REFRESH is allowed
-reg [15:0] out1, out2;                   // read data: 1 and 2 edges after READ
-reg        oe1 = 0, oe2 = 0, drive = 0;
-reg  [1:0] dqm1, dqm2;
+reg [15:0] out1;                         // read data
+reg        oe1 = 0, valid = 0, late = 0;
+reg  [1:0] dqm1;
 reg [15:0] dq_drive;
-assign SDRAM_DQ = drive ? dq_drive : 16'hZZZZ;
+assign SDRAM_DQ = (valid && late) ? dq_drive : 16'hZZZZ;
 wire [2:0] cmd = {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE};
 wire [20:0] wa = {row, SDRAM_A[7:0]};
+wire        dqmh = SDRAM_A[12], dqml = SDRAM_A[11];
+
+// Read data timing, as a real chip seen from the FPGA pins: the data is not there at once (access time and wire
+// delays), so it appears half a clock after the first edge following READ, and it goes away right after the second edge.
+always @(negedge SDRAM_CLK) begin
+	late     <= valid;
+	dq_drive <= {dqm1[1] ? 8'hZZ : out1[15:8], dqm1[0] ? 8'hZZ : out1[7:0]};
+end
 
 always @(posedge SDRAM_CLK) begin
 	edge_no <= edge_no + 1;
-	// data appears after the first edge following READ and stays until the second one
-	drive    <= oe1;
-	dq_drive <= {dqm1[1] ? 8'hZZ : out1[15:8], dqm1[0] ? 8'hZZ : out1[7:0]};
+	valid   <= oe1;
 	oe1  <= 0;
-	dqm1 <= {SDRAM_DQMH, SDRAM_DQML};
+	dqm1 <= {dqmh, dqml};
 	if (!SDRAM_nCS && SDRAM_CKE) case (cmd)
 		3'b011: begin  // ACTIVE
 			if (row_open || edge_no < free_at || !mode_set) begin errors <= errors + 1; $display("SDRAM model: ACTIVE too early (edge %0d, free at %0d)", edge_no, free_at); end
@@ -43,8 +50,8 @@ always @(posedge SDRAM_CLK) begin
 		end
 		3'b100: begin  // WRITE
 			if (!row_open || !SDRAM_A[10]) begin errors <= errors + 1; $display("SDRAM model: bad WRITE"); end
-			if (!SDRAM_DQML) mem[wa][7:0]  <= SDRAM_DQ[7:0];
-			if (!SDRAM_DQMH) mem[wa][15:8] <= SDRAM_DQ[15:8];
+			if (!dqml) mem[wa][7:0]  <= SDRAM_DQ[7:0];
+			if (!dqmh) mem[wa][15:8] <= SDRAM_DQ[15:8];
 			row_open <= 0;
 			free_at  <= edge_no + 4;
 		end
@@ -94,11 +101,11 @@ sdram sdram(.clk(clk), .init(1'b0), .ready(ready), .req(mem_req), .we(mem_we), .
 sdram_model chip(.*);
 z88 z88
 (
-	.clk(clk), .reset(reset | ~ready), .ce_pix(ce_pix), .rom_mask(5'h07), .ram_mask(5'h07),
+	.clk(clk), .reset(reset | ~ready), .ce_pix(ce_pix), .rom_mask(5'h1F), .ram_mask(5'h1F),
 	.slot_type('{2'd0, 2'd0, 2'd0}), .slot_mask('{6'd0, 6'd0, 6'd0}),
 	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
 	.rom_load(rom_load), .rom_wr(rom_wr), .rom_addr(rom_addr), .rom_data(rom_data), .rom_busy(rom_busy),
-	.keys(64'd0), .help(1'b1), .flap_open(1'b0), .battery_low(1'b0), .rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
+	.keys(64'd0), .help(1'b1), .debug(9'd0), .flap_open(1'b0), .battery_low(1'b0), .rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(), .vsync(), .speaker(), .lcd_on(lcd_on)
 );
 endmodule

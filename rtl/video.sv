@@ -8,6 +8,8 @@ module video
 	output reg        ce_pix = 0,
 	input             lcd_on,
 	input             help,         // show the key panel
+	input      [39:0] debug,        // debug strip at the top: 40 squares, bit 39 on the left; green = 1
+	input             debug_on,
 	output     [15:0] fb_addr,      // {y, x}; the data arrives one clock later
 	input       [1:0] fb_data,      // 0 = off, 1 = on, 2 = grey
 	output reg  [7:0] r, g, b,
@@ -65,6 +67,7 @@ always @(posedge clk) if (ce_pix) begin
 			default: {r, g, b} <= 24'hD2E0B9;
 		endcase
 	end
+	else if (debug_on && h < 640 && v >= 8 && v < 20 && h[3:0] < 12) {r, g, b} <= debug[6'd39 - h[9:4]] ? 24'h40FF40 : 24'hC02020;
 	else if (in_help && help_q && glyph_row[~h[1:0]]) case (ink)
 		1: {r, g, b} <= 24'hFFE040;
 		2: {r, g, b} <= 24'h60FF60;

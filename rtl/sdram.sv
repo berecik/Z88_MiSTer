@@ -1,9 +1,12 @@
 // SDRAM for the Z88 core: single byte reads and writes in a fixed pattern of 6 clocks. License: GPL-3.0 or later.
 //
 // A request (req, in clock s) is answered as follows: ACTIVE in s+1, READ or WRITE with auto precharge in s+2,
-// read data taken at the end of s+4 and shown on q from s+5. A new request may come in s+6.
+// read data taken in the middle of s+4 and shown on q from s+5. A new request may come in s+6.
 // "refresh" in place of "req" starts one AUTO REFRESH. clk is 39.3216 MHz; SDRAM_CLK is its inverse, so the chip
-// sees every command in the middle of the clock (CAS latency 2).
+// sees every command in the middle of the clock (CAS latency 2). The chip holds the read data from about 6 ns after
+// its clock edge in s+3 until about 3 ns after its edge in s+4; with the delays of the board this window lies around
+// the falling edge of clk in s+4, so the data is taken there.
+// The byte masks go out on A12 and A11 too, because the MiSTer SDRAM boards take DQMH and DQML from there.
 module sdram
 (
 	input             clk, init,
@@ -32,7 +35,7 @@ reg [15:0] dq_out;
 reg        dq_oe;
 assign SDRAM_DQ = dq_oe ? dq_out : 16'hZZZZ;
 reg [15:0] dq_in;
-always @(posedge clk) dq_in <= SDRAM_DQ;
+always @(negedge clk) dq_in <= SDRAM_DQ;
 
 reg [13:0] init_cnt = 0;     // 16383 clocks = 416 us
 reg  [3:0] step = 0;
@@ -70,7 +73,8 @@ always @(posedge clk) begin
 		else if (refresh) cmd <= REFRESH;
 		if (step == 1) begin                  // clock s+1
 			cmd        <= writing ? WRITE : READ;
-			SDRAM_A    <= {5'b00100, col};     // A10: auto precharge
+			// A10: auto precharge. On the MiSTer SDRAM boards DQMH and DQML are wired to A12 and A11.
+			SDRAM_A    <= {writing & low_byte, writing & ~low_byte, 3'b100, col};
 			dq_out     <= {data, data};
 			dq_oe      <= writing;
 			SDRAM_DQML <= writing & ~low_byte;

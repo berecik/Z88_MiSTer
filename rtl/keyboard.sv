@@ -7,7 +7,7 @@ module keyboard
 	input             clk, reset,
 	input      [10:0] ps2_key,   // [10] toggle, [9] pressed, [8] extended, [7:0] code
 	output reg [63:0] keys,      // keys[row*8 + column] = 1 when pressed
-	output reg        help = 1   // the key panel is shown (F4 switches it)
+	output            help       // the key panel is shown (F4 switches it)
 );
 // {valid, row, column}: row = address line A8-A15, column = data bit
 reg [6:0] t;
@@ -84,10 +84,12 @@ always @* begin
 end
 
 reg old_toggle;
+reg help_off = 0;    // registers start at 0 on the FPGA
+assign help = ~help_off;
 always @(posedge clk) begin
 	old_toggle <= ps2_key[10];
 	if (old_toggle != ps2_key[10] && t[6]) keys[t[5:0]] <= ps2_key[9];
-	if (old_toggle != ps2_key[10] && ps2_key[9:0] == 10'h20C) help <= ~help;    // F4 pressed
+	if (old_toggle != ps2_key[10] && ps2_key[9:0] == 10'h20C) help_off <= ~help_off;    // F4 pressed
 	if (reset) keys <= 0;
 end
 endmodule
