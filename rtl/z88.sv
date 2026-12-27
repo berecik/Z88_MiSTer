@@ -33,6 +33,18 @@ module z88
 	input      [64:0] rtc,
 	input             rtc_on, rtc_oz43,
 	input             battery_low,
+	// internal RAM in a file on the SD card (disk 0 of hps_io); ram_save starts a save
+	input             img_mounted, img_readonly,
+	input      [63:0] img_size,
+	output     [31:0] sd_lba,
+	output            sd_rd, sd_wr,
+	input             sd_ack,
+	input       [8:0] sd_buff_addr,
+	input       [7:0] sd_buff_dout,
+	output      [7:0] sd_buff_din,
+	input             sd_buff_wr,
+	input             ram_save,
+	output            ram_busy, ram_mounted,
 	// serial port
 	input             rxd, cts, dcd,
 	output            txd, rts,
@@ -53,13 +65,15 @@ wire        m1_n /*verilator public_flat_rd*/, mreq_n /*verilator public_flat_rd
 wire [211:0] cpu_regs /*verilator public_flat_rd*/;
 wire  [7:0] reg_i = cpu_regs[39:32];
 reg   [7:0] cpu_mem_q /*verilator public_flat_rd*/;
-wire        cpu_reset = reset | rom_load;
+wire        ram_loading, ram_saving;
+reg         paused = 0;           // the memory slot of the processor belongs to the RAM file
+wire        cpu_reset = reset | rom_load | ram_loading;
 wire        snooze /*verilator public_flat_rd*/, int_n /*verilator public_flat_rd*/, nmi_n;
 wire  [7:0] cpu_di /*verilator public_flat_rd*/;
 
 T80pa cpu
 (
-	.RESET_n(~cpu_reset), .CLK(clk), .CEN_p(ph == 11 && !snooze), .CEN_n(ph == 5 && !snooze),
+	.RESET_n(~cpu_reset), .CLK(clk), .CEN_p(ph == 11 && !snooze && !cpu_hold), .CEN_n(ph == 5 && !snooze && !cpu_hold),
 	.WAIT_n(1'b1), .INT_n(int_n), .NMI_n(nmi_n), .BUSRQ_n(1'b1),
 	.M1_n(m1_n), .MREQ_n(mreq_n), .IORQ_n(iorq_n), .RD_n(rd_n), .WR_n(wr_n), .RFSH_n(rfsh_n),
 	.HALT_n(halt_n), .BUSAK_n(), .OUT0(1'b0), .A(a), .DI(cpu_di), .DO(cpu_do),
@@ -271,6 +285,24 @@ always @(posedge clk) begin
 	else date_base <= rtc_now - timer_sec;
 end
 
+// RAM file: while it loads (Z88 in reset) or saves (processor stopped between two of its clocks) the memory slot
+// of the processor is used for the copy.
+wire        file_req, file_we;
+wire [18:0] file_addr;
+wire  [7:0] file_wdata;
+reg         file_taken = 0, file_ack = 0;
+wire        cpu_hold = paused && !cpu_reset;
+ramfile ramfile
+(
+	.clk(clk), .img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
+	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
+	.save(ram_save), .loading(ram_loading), .saving(ram_saving), .mounted(ram_mounted),
+	.m_req(file_req), .m_we(file_we), .m_addr(file_addr), .m_wdata(file_wdata), .m_rdata(mem_rdata), .m_ack(file_ack)
+);
+assign ram_busy = ram_loading | ram_saving;
+always @(posedge clk) if (ph == 5) paused <= ram_busy;
+
 // SDRAM refresh: the LCD may ask for memory in every one of its slots, so every 16th LCD slot is kept for a refresh
 // (205 thousand a second; the chip needs 128 thousand). The LCD does not see that slot at all.
 reg   [3:0] refresh_cnt = 0;
@@ -298,6 +330,7 @@ always @(posedge clk) begin
 		cpu_present <= cpu_map[23];
 		date_hit    <= date_sel;
 		date_byte   <= date_idx[2:0];
+		file_taken <= 0;
 		if (rom_load) begin
 			if (rom_count != 0) begin
 				mem_req   <= 1;
@@ -305,6 +338,15 @@ always @(posedge clk) begin
 				mem_addr  <= {3'b000, rom_head[26:8]};
 				mem_wdata <= rom_head[7:0];
 				rom_rp    <= rom_rp + 1'd1;
+			end
+		end
+		else if (paused) begin
+			if (file_req && !file_ack) begin
+				mem_req    <= 1;
+				mem_we     <= file_we;
+				mem_addr   <= {3'b001, file_addr};
+				mem_wdata  <= file_wdata;
+				file_taken <= 1;
 			end
 		end
 		else if (!mreq_n && !rd_n) begin
@@ -319,7 +361,7 @@ always @(posedge clk) begin
 		end
 	end
 	if (ph == 0) begin              // LCD slot
-		if (!mreq_n && !rd_n) cpu_mem_q <= date_hit ? date_base[date_byte*8 +: 8] : cpu_present ? mem_rdata : 8'hFF;
+		if (!mreq_n && !rd_n && !paused) cpu_mem_q <= date_hit ? date_base[date_byte*8 +: 8] : cpu_present ? mem_rdata : 8'hFF;
 		lcd_present <= lcd_map[23];
 		if (rom_load && rom_count >= 8) begin
 			mem_req   <= 1;
@@ -338,6 +380,7 @@ always @(posedge clk) begin
 	end
 	if (ph == 6) lcd_q <= lcd_present ? mem_rdata : 8'hFF;
 	if (ph == 0) lcd_turn_q <= lcd_turn;
+	file_ack <= ph == 0 && file_taken;
 end
 
 // debug: the first byte the processor reads after reset

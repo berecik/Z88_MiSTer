@@ -23,6 +23,7 @@ static const int W = 640, H = 360;
 static std::vector<unsigned char> frame(W * H * 3), shown(W * H * 3);
 static unsigned long frames;
 
+static unsigned long spkEdges, spkFirst, spkLast, tickNow;
 static void memory() { // answers in the clock after the request, well inside the 5 clocks allowed
 	static bool req, we;
 	static unsigned addr, data;
@@ -34,6 +35,41 @@ static void memory() { // answers in the clock after the request, well inside th
 	we = t->mem_we;
 	addr = t->mem_addr;
 	data = t->mem_wdata;
+}
+// The MiSTer side of disk 0, as hps_io does it: "ack" rises, 512 bytes go one way or the other, "ack" falls.
+static std::vector<unsigned char> disk;
+static unsigned long diskReads, diskWrites;
+static void sdcard() {
+	static int state, i, gap;
+	static bool wr;
+	static unsigned lba;
+	t->sd_buff_wr = 0;
+	if (gap) { gap--; return; }
+	switch (state) {
+	case 0:
+		if (t->sd_rd || t->sd_wr) { wr = t->sd_wr; lba = t->sd_lba; state = 1; gap = 40; }
+		break;
+	case 1:
+		t->sd_ack = 1; i = 0; state = 2; gap = 20;
+		break;
+	case 2:
+		t->sd_buff_addr = i;
+		if (wr) { state = 3; gap = 3; }
+		else {
+			t->sd_buff_dout = (size_t)lba * 512 + i < disk.size() ? disk[lba * 512 + i] : 0;
+			t->sd_buff_wr = 1; gap = 6;
+			if (++i == 512) state = 4;
+		}
+		break;
+	case 3:
+		if ((size_t)lba * 512 + i < disk.size()) disk[lba * 512 + i] = t->sd_buff_din;
+		state = ++i == 512 ? 4 : 2; gap = 3;
+		break;
+	case 4:
+		t->sd_ack = 0; state = 0; gap = 20;
+		if (wr) diskWrites++; else diskReads++;
+		break;
+	}
 }
 static void video() {
 	static int x, y;
@@ -51,12 +87,8 @@ static void video() {
 }
 static std::map<unsigned, unsigned long> pcHist;
 static bool histOn, ioLog;
-static unsigned long spkEdges, spkFirst, spkLast, tickNow;
 static void debug() {
 	auto r = t->rootp;
-	static bool oldSpk;
-	if (t->speaker != oldSpk) { if (!spkEdges) spkFirst = tickNow; spkLast = tickNow; spkEdges++; oldSpk = t->speaker; }
-	tickNow++;
 	static bool oldFetch, oldIo;
 	bool fetch = !r->z88__DOT__m1_n && !r->z88__DOT__mreq_n && !r->z88__DOT__rd_n;
 	if (histOn && fetch && !oldFetch) pcHist[r->z88__DOT__cpu_bank << 16 | r->z88__DOT__a]++;
@@ -86,6 +118,10 @@ static void step() {
 	t->clk = 1; t->eval();
 	memory();
 	video();
+	sdcard();
+	static bool oldSpk;
+	if (t->speaker != oldSpk) { if (!spkEdges) spkFirst = tickNow; spkLast = tickNow; spkEdges++; oldSpk = t->speaker; }
+	tickNow++;
 	static bool traceOn = getenv("TRACE");
 	if (histOn || ioLog || traceOn) debug();
 	t->clk = 0; t->eval();
@@ -170,6 +206,13 @@ int main(int argc, char **argv) {
 	t->debug = getenv("DEBUG") ? 0x100 : 0;
 	t->rxd = 1; t->cts = 0; t->dcd = 0;
 	t->rtc_oz43 = romSize > (128 << 10);
+	// RAM file: DISKIN=file is mounted MOUNTAT ms after the start (DISKIN=new:KB makes an empty one); SAVEAT=ms starts a save; DISKOUT=file gets the result
+	const char *diskIn = getenv("DISKIN");
+	long mountAt = getenv("MOUNTAT") ? atol(getenv("MOUNTAT")) : 300, saveAt = getenv("SAVEAT") ? atol(getenv("SAVEAT")) : 0;
+	if (diskIn) {
+		if (!strncmp(diskIn, "new:", 4)) disk.assign(atol(diskIn + 4) << 10, 0);
+		else { FILE *d = fopen(diskIn, "rb"); if (!d) { perror(diskIn); return 1; } disk.resize(1 << 20); disk.resize(fread(disk.data(), 1, disk.size(), d)); fclose(d); }
+	}
 	const char *rtcText = getenv("RTC"); // time of the MiSTer as YYMMDDhhmmss (BCD digits), sent RTCAT ms after the start
 	long rtcAt = getenv("RTCAT") ? atol(getenv("RTCAT")) : 0;
 	t->reset = 1; t->rom_load = 1;
@@ -215,6 +258,12 @@ int main(int argc, char **argv) {
 			t->rtc[0] = (uint32_t)v; t->rtc[1] = (uint32_t)(v >> 32); t->rtc[2] ^= 1;
 			t->rtc_on = 1;
 		}
+		if (diskIn && ms == mountAt) { // the MiSTer mounts the RAM file
+			t->img_size = disk.size(); t->img_readonly = 0; t->img_mounted = 1;
+			step(); step();
+			t->img_mounted = 0;
+		}
+		t->ram_save = saveAt && ms >= saveAt;
 		if (getenv("PCHIST") && ms == atol(getenv("PCHIST"))) histOn = true;
 		if (getenv("IOLOG") && ms == atol(getenv("IOLOG"))) ioLog = true;
 		while (tick - start < (unsigned long)(ms + 1) * perMs) step();
@@ -223,6 +272,13 @@ int main(int argc, char **argv) {
 	png(argv[2], shown.data(), W, H);
 	if (spkEdges) printf("speaker: %lu edges in %.1f ms, %.0f Hz\n", spkEdges, (spkLast - spkFirst) / 39321.6, spkEdges / 2.0 / ((spkLast - spkFirst) / 39321600.0));
 	else printf("speaker: silent\n");
+	if (diskIn) {
+		printf("RAM file: %lu blocks read, %lu written, core busy at the end: %d\n", diskReads, diskWrites, t->ram_busy);
+		size_t n = 0, bad = 0;
+		for (size_t i = 0; i < disk.size() && i < (512 << 10); i++, n++) if (disk[i] != mem[0x080000 + (i & ((size_t)ramK << 10) - 1)]) bad++;
+		printf("RAM file against the memory now: %zu of %zu bytes differ\n", bad, n);
+		if (getenv("DISKOUT")) { FILE *o = fopen(getenv("DISKOUT"), "wb"); fwrite(disk.data(), 1, disk.size(), o); fclose(o); }
+	}
 	if (getenv("MEMDUMP")) { // the whole 4 MB memory, as the core addresses it (internal RAM at 0x080000)
 		FILE *o = fopen(getenv("MEMDUMP"), "wb");
 		fwrite(mem.data(), 1, mem.size(), o);

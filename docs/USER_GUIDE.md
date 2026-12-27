@@ -9,15 +9,28 @@
 
 ## Installation
 
-1. Copy `Z88_YYYYMMDD.rbf` to `_Computer` on the SD card.
+1. Copy `Z88_YYYYMMDD.rbf` to `_Computer` on the SD card (or use the downloader file, see the README).
 2. Copy your ROM image to `games/Z88/boot.rom`. A 128 KB file is an original ROM (OZ 2.2 to 4.0); a 512 KB file is a newer OZ
    (4.2 to 4.7.1).
-3. Start the core from the MiSTer menu. The Z88 does a hard reset and shows the Index.
+3. Make the RAM file `games/Z88/boot.vhd`: run `z88_setup` from the Scripts menu, or make an empty file of 512 KB yourself.
+4. Start the core from the MiSTer menu. The Z88 shows the Index.
+
+## Your files: the RAM file
+
+A real Z88 keeps its files in battery-backed RAM. The core keeps that RAM in the file `games/Z88/boot.vhd`:
+
+- When the core starts, it loads the file into the RAM and the Z88 does a soft reset. Your files are there; programs that
+  were open are closed, as after the reset button of a real Z88.
+- **The RAM is written to the file every time you open the menu (F12)**, and with the menu entry "Save RAM to the file
+  now". The Z88 stands still for about a second meanwhile. So: open the menu before you switch off or load another core.
+- Without the file the core works, but everything is lost when it is closed.
+- "Mount RAM file" in the menu chooses another file. A copy of `boot.vhd` is a backup of the whole Z88.
 
 ## The screen
 
-The core sends a 640x360 picture, which a 1920x1080 screen shows enlarged exactly 3 times. The Z88 LCD (640x64) is the strip in
-the middle. Under it is a panel with the key map. **F4** hides the panel and shows it again.
+The core sends a 640x360 picture, which a 1920x1080 screen shows enlarged exactly 3 times. The Z88 LCD (640x64) is the strip near
+the top. Under it is a panel with the key map in large letters. **F4** hides the panel (the LCD then moves to the middle) and
+shows it again.
 
 ## Keys
 
@@ -40,6 +53,8 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 | Entry | Meaning |
 |---|---|
 | Load ROM | loads another ROM image and restarts the Z88 |
+| Mount RAM file | chooses the file that holds the RAM; it is loaded at once |
+| Save RAM to the file now | writes the RAM to the file (opening the menu does the same) |
 | Internal RAM | 512 KB, 128 KB or 32 KB; takes effect after a reset |
 | Clock | From MiSTer: the Z88 clock shows the date and time of the MiSTer and cannot be set by hand. Z88 only: the clock starts from the date of the ROM and you set it in the Clock program |
 | Key panel (F4) | shows or hides the key panel |
@@ -49,5 +64,4 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 
 ## Not there yet
 
-See the [plan](PLAN.md): the memory is lost when the core is closed, there are
-no cards in the slots and no serial port.
+See the [plan](PLAN.md): there are no cards in the slots and no serial port.

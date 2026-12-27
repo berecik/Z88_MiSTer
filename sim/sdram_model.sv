@@ -107,7 +107,7 @@ z88 z88
 	.slot_type('{2'd0, 2'd0, 2'd0}), .slot_mask('{6'd0, 6'd0, 6'd0}),
 	.mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr), .mem_wdata(mem_wdata), .mem_rdata(mem_rdata), .mem_refresh(mem_refresh),
 	.rom_load(rom_load), .rom_wr(rom_wr), .rom_addr(rom_addr), .rom_data(rom_data), .rom_busy(rom_busy),
-	.keys(64'd0), .help(1'b1), .debug(9'd0), .flap_open(1'b0), .rtc(65'd0), .rtc_on(1'b0), .rtc_oz43(1'b0), .battery_low(1'b0), .rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
+	.keys(64'd0), .help(1'b1), .debug(9'd0), .flap_open(1'b0), .img_mounted(1'b0), .img_readonly(1'b0), .img_size(64'd0), .sd_ack(1'b0), .sd_buff_addr(9'd0), .sd_buff_dout(8'd0), .sd_buff_wr(1'b0), .ram_save(1'b0), .rtc(65'd0), .rtc_on(1'b0), .rtc_oz43(1'b0), .battery_low(1'b0), .rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(), .vsync(), .speaker(), .lcd_on(lcd_on)
 );
 endmodule

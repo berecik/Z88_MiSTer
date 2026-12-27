@@ -10,7 +10,8 @@ assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 assign {VGA_F1, VGA_SCALER, VGA_DISABLE, HDMI_FREEZE, HDMI_BLACKOUT, HDMI_BOB_DEINT} = '0;
 assign VGA_SL = 0;
-assign {LED_DISK, LED_POWER, BUTTONS} = '0;
+assign {LED_POWER, BUTTONS} = '0;
+assign LED_DISK = {1'b1, ram_busy};
 assign LED_USER = ioctl_download;
 
 `include "build_id.v"
@@ -18,6 +19,8 @@ localparam CONF_STR = {
 	"Z88;;",
 	"-;",
 	"F0,ROM,Load ROM;",
+	"S0,VHD,Mount RAM file;",
+	"R[7],Save RAM to the file now;",
 	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
 	"O[6],Clock,From MiSTer,Z88 only;",
 	"O[3],Key panel (F4),On,Off;",
@@ -33,6 +36,11 @@ wire   [1:0] buttons;
 wire [127:0] status;
 wire  [10:0] ps2_key;
 wire  [64:0] rtc;
+wire         img_mounted, img_readonly, sd_rd, sd_wr, sd_ack, sd_buff_wr;
+wire  [63:0] img_size;
+wire  [31:0] sd_lba;
+wire  [13:0] sd_buff_addr;
+wire   [7:0] sd_buff_dout, sd_buff_din;
 wire  [15:0] ioctl_index;
 wire  [26:0] ioctl_addr;
 wire   [7:0] ioctl_dout;
@@ -42,7 +50,10 @@ hps_io #(.CONF_STR(CONF_STR)) hps_io
 	.clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .EXT_BUS(), .gamma_bus(),
 	.buttons(buttons), .status(status), .status_menumask(16'd0),
 	.ioctl_download(ioctl_download), .ioctl_wr(ioctl_wr), .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout), .ioctl_wait(rom_busy),
-	.ps2_key(ps2_key), .RTC(rtc)
+	.ps2_key(ps2_key), .RTC(rtc),
+	.img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
+	.sd_lba('{sd_lba}), .sd_blk_cnt('{6'd0}), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din('{sd_buff_din}), .sd_buff_wr(sd_buff_wr)
 );
 
 pll pll(.refclk(CLK_50M), .rst(1'b0), .outclk_0(clk_sys), .locked(pll_locked));  // 39.3216 MHz
@@ -82,6 +93,7 @@ wire [63:0] keys;
 wire        help;
 keyboard keyboard(.clk(clk_sys), .reset(~pll_locked), .ps2_key(ps2_key), .keys(keys), .help(help));
 
+wire ram_busy;
 wire [7:0] r, g, b;
 wire hblank, vblank, hsync, vsync, speaker, ce_pix;
 z88 z88
@@ -94,6 +106,10 @@ z88 z88
 	.keys(keys), .help(help ^ status[3]),
 	.debug({status[5], sdram_ready, reset, rom_load, rom_big, help, status[3], status[0], status[4]}), .flap_open(flap_open), .battery_low(1'b0),
 	.rtc(rtc), .rtc_on(~status[6]), .rtc_oz43(rom_big),
+	.img_mounted(img_mounted), .img_readonly(img_readonly), .img_size(img_size),
+	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr[8:0]), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
+	.ram_save(OSD_STATUS | status[7]), .ram_busy(ram_busy), .ram_mounted(),
 	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );

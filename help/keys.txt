@@ -1,13 +1,16 @@
-{4}Cambridge Z88 keys on the PC keyboard{0}                                                                                              {5}F4 hides this panel
+{4}Cambridge Z88: keys on the PC keyboard{0}                    {5}F4 hides this panel
 
-{1}Z88 key      PC key{0}            {1}In the Index{0}                      {1}Everywhere{0}                          {1}In PipeDream and other programs{0}
-{2}INDEX{0}        F2                arrows, ENTER  start a program    {2}INDEX{0}   back to the Index          {2}MENU{0}       shows the commands
-{2}MENU{0}         F3                {2}[]B{0}  BASIC                        {2}HELP{0}    help for the program       {2}<>{0}         with letters: a command;
-{2}HELP{0}         F1                {2}[]P{0}  PipeDream                    {2}ESC{0}     leaves a menu or help                 <>FS saves, <>FL loads a file
-{2}<>{0} DIAMOND   Ctrl              {2}[]D{0}  Diary                        {2}[]S{0}     Panel: settings            {2}[]{0}         with a letter: starts a program
-{2}[]{0} SQUARE    Alt               {2}[]R{0}  Calculator                   {2}[]F{0}     Filer: files               {2}TAB{0}        next column
-{2}DEL{0}          Backspace         {2}[]C{0}  Calendar                     {2}[]T{0}     Clock                      {2}<>{0} arrows  start or end of the line or text
-{2}ESC{0}          Esc               {2}[]V{0}  Terminal                     {2}[]A{0}     Alarm                      {2}SHIFT{0} arrows  word or page
-{2}pound{0}        ` (left of 1)     {2}[]X{0}  Imp-Export                   {2}[]E{0}     PrinterEd
-
-{3}Both SHIFT keys together switch the Z88 off and on.{0}   The other keys are where they are on a PC keyboard.
+{1}Z88 key     PC key        Start a program      In every program{0}
+{2}INDEX{0}       F2            {2}[]B{0} BASIC            {2}INDEX{0}  back to the Index
+{2}MENU{0}        F3            {2}[]P{0} PipeDream        {2}MENU{0}   shows the commands
+{2}HELP{0}        F1            {2}[]D{0} Diary            {2}HELP{0}   help for the program
+{2}<>{0} DIAMOND  Ctrl          {2}[]R{0} Calculator       {2}ESC{0}    leaves a menu or help
+{2}[]{0} SQUARE   Alt           {2}[]C{0} Calendar         {2}TAB{0}    next column
+{2}DEL{0}         Backspace     {2}[]T{0} Clock            {2}<>FS{0}   saves a file
+{2}ESC{0}         Esc           {2}[]V{0} Terminal         {2}<>FL{0}   loads a file
+{2}pound{0}       ` (left of 1) {2}[]X{0} Imp-Export       {2}<> arrows{0}     line or text end
+                          {2}[]S{0} Panel            {2}SHIFT arrows{0}  word or page
+In the Index: arrows      {2}[]F{0} Filer
+and ENTER start a program {2}[]A{0} Alarm            The other keys are where
+                          {2}[]E{0} PrinterEd        they are on a PC keyboard.
+{3}Both SHIFT keys together switch the Z88 off and on.{0}  {5}F12: menu, saves the RAM
