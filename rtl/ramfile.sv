@@ -8,6 +8,9 @@
 //   OZ looks at its cards again when the flap closes, as on a real Z88.
 // - A RAM card: OZ takes RAM cards into use only at a reset, so it is loaded like the internal RAM, with the Z88
 //   held in reset and the flap closed (an open flap at reset would be a hard reset).
+// - At the start of the core the MiSTer mounts several files one after another. The Z88 stays in reset from the
+//   first of them until 0.3 s after the last, and no flap is used: OZ must not run on half of its memory. The flap
+//   is used only when the Z88 has been running for 3 seconds.
 // - On "save" every file that can be written and whose memory has changed is written back while the processor
 //   stands still, so each file is one moment of the memory.
 module ramfile
@@ -68,14 +71,18 @@ reg [10:0] blk;
 reg        is_save = 0, save_old = 0, ack_seen;
 reg  [1:0] wait_q;           // the block memory answers one clock after "pos" changes
 reg [21:0] timer;
+reg        use_flap = 0, hold_reset = 0;
+wire [1:0] pick = mount_wait[1] ? 2'd1 : mount_wait[2] ? 2'd2 : mount_wait[3] ? 2'd3 : 2'd0;   // cards first
+reg [23:0] settle;           // time in IDLE since the last mount, while the reset is held
+reg [26:0] uptime = 0;       // time the Z88 has been running; stops at 3 s
 
 initial begin
 	blocks[0] = 0; blocks[1] = 0; blocks[2] = 0; blocks[3] = 0;
 end
 
 wire copying   = state != IDLE && state != FLAP_OPEN && state != FLAP_CLOSE;
-wire   by_reset = disk == 0 || is_ram[disk];
-assign loading = state != IDLE && !is_save && by_reset;
+wire   by_reset = !use_flap;
+assign loading = hold_reset;
 assign busy    = copying;
 assign m_we    = !is_save;
 assign m_addr  = disk == 0 ? {3'b001, blk[9:0], pos} : {disk, blk, pos};
@@ -102,13 +109,25 @@ always @(posedge clk) begin
 			blk    <= 0;
 			pos    <= 0;
 			wait_q <= 0;
+			if (hold_reset) begin
+				settle <= settle + 1'd1;
+				uptime <= 0;
+				if (settle == 24'd11796480) hold_reset <= 0;            // 0.3 s without a new file
+			end
+			else if (uptime != 27'd117964800) uptime <= uptime + 1'd1;  // 3 s
 			if (mount_wait != 0) begin
 				is_save <= 0;
-				disk    <= mount_wait[0] ? 2'd0 : mount_wait[1] ? 2'd1 : mount_wait[2] ? 2'd2 : 2'd3;
+				disk    <= pick;
 				timer   <= FLAP_TIME;
 				state   <= FLAP_OPEN;
+				settle  <= 0;
+				if (pick != 0 && !is_ram[pick] && uptime == 27'd117964800 && !hold_reset) use_flap <= 1;
+				else begin
+					use_flap   <= 0;
+					hold_reset <= 1;
+				end
 			end
-			else if (save_wait != 0) begin
+			else if (save_wait != 0 && !hold_reset) begin
 				is_save <= 1;
 				disk    <= save_wait[0] ? 2'd0 : save_wait[1] ? 2'd1 : save_wait[2] ? 2'd2 : 2'd3;
 				state   <= S_START;
