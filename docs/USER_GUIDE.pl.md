@@ -77,6 +77,8 @@ Uwagi:
 - **Przed odbiorem uruchom Imp-Export od nowa** (ESC, potem znowu SQUARE X). Po „wysyłaniu” Imp-Export nadaje pierwszemu
   odebranemu plikowi ostatnio wpisaną nazwę („Using supplied name”) i w ten sposób zastępuje plik, który właśnie wysłałeś.
 - Nie otwieraj menu w czasie transmisji, poza jej rozpoczęciem: Z88 stoi, gdy zapisywany jest jego RAM.
+- Pozycja menu wymaga standardowej prędkości 9600 bodów: rdzeń prosi program na MiSTerze krótkim kodem wysyłanym z tą
+  prędkością.
 - Prędkość jest taka jak w prawdziwym Z88: około 1 KB na sekundę albo mniej (pliki binarne idą trzy razy dłużej niż tekst).
 - Przy „Serial lines: From MiSTer” Z88 może wysyłać tylko wtedy, gdy program na MiSTerze działa, tak jak przy niepodłączonym
   prawdziwym kablu. „Always ready” wyłącza to sprawdzanie.

@@ -81,22 +81,39 @@ end
 
 wire sdram_ready, rom_busy;
 // Serial port: the UART of the MiSTer, /dev/ttyS1 on the Linux side (tools/z88link.py). Its control lines are active low.
-// "Send files to the Z88" toggles DTR; the program on the Linux side sees the change on its DSR line.
-wire z88_rts;
+// "Send files to the Z88": the core itself sends four bytes (ESC DEL Z 8, 9600 baud) to the program on the Linux side.
+// It waits until the RAM is saved (the save starts when the menu opens and stops the Z88), and while the Z88 is
+// stopped RTS says "not ready".
+wire z88_rts, z88_txd;
 wire ser_ready = status[14] | ~UART_CTS;
-// The toggle waits until the RAM is saved (the save starts when the menu opens and stops the Z88), and while the Z88
-// is stopped RTS says "not ready".
-reg  send_old = 0, send_ask = 0, send_wait = 0;
+localparam [39:0] ASK = {1'b1, 8'h38, 1'b0, 1'b1, 8'h5A, 1'b0, 1'b1, 8'h7F, 1'b0, 1'b1, 8'h1B, 1'b0};   // sent from bit 0
+reg        send_old = 0, send_wait = 0, ask_line = 1;
+reg  [5:0] ask_n = 0;
+reg [11:0] ask_cnt = 0;
 always @(posedge clk_sys) begin
 	send_old <= status[15];
 	if (status[15] & ~send_old) send_wait <= 1;
-	else if (send_wait & ~ram_busy) begin
-		send_wait <= 0;
-		send_ask  <= ~send_ask;
+	if (ask_n != 0) begin
+		ask_cnt <= ask_cnt - 1'd1;
+		if (ask_cnt == 0) begin
+			ask_line <= ASK[6'd40 - ask_n];
+			ask_n    <= ask_n - 1'd1;
+		end
+	end
+	else begin
+		if (ask_cnt != 0) ask_cnt <= ask_cnt - 1'd1;      // the last stop bit
+		else begin
+			ask_line <= 1;
+			if (send_wait & ~ram_busy) begin
+				send_wait <= 0;
+				ask_n     <= 6'd40;
+			end
+		end
 	end
 end
+assign UART_TXD = z88_txd & ask_line;
+assign UART_DTR = 1'b0;
 assign UART_RTS = ~(z88_rts & ~ram_busy);
-assign UART_DTR = send_ask;
 
 wire reset = RESET | status[0] | status[4] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;
 
@@ -139,7 +156,7 @@ z88 z88
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr[8:0]), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
 	.ram_save(OSD_STATUS | status[7]), .ram_busy(ram_busy),
-	.rxd(UART_RXD), .cts(ser_ready), .dcd(ser_ready), .txd(UART_TXD), .rts(z88_rts),
+	.rxd(UART_RXD), .cts(ser_ready), .dcd(ser_ready), .txd(z88_txd), .rts(z88_rts),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );
 

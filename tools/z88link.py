@@ -27,6 +27,7 @@ import sys
 import time
 
 ESC, XON, XOFF = 0x1B, 0x11, 0x13
+ASK = b"\x1b\x7fZ8"          # sent by the core for the menu entry "Send files to the Z88"
 
 
 def encode(name, data):
@@ -126,16 +127,8 @@ class Link:
         os.makedirs(self.inbox, exist_ok=True)
         os.makedirs(self.outbox, exist_ok=True)
         self.decoder = Decoder(self.save)
-        self.dsr = self.read_dsr()
-
-    def read_dsr(self):
-        import fcntl
-        import struct
-        try:
-            bits = struct.unpack("I", fcntl.ioctl(self.fd, self.termios.TIOCMGET, b"\0\0\0\0"))[0]
-            return bool(bits & self.termios.TIOCM_DSR)
-        except OSError:
-            return None
+        self.last = b""                                     # the last bytes, to find the request of the core menu
+        self.asked = False
 
     def save(self, name, data):
         path = os.path.join(self.inbox, host_name(name))
@@ -150,6 +143,9 @@ class Link:
             got = os.read(self.fd, 4096)
         except BlockingIOError:
             return 0
+        self.last = (self.last + got)[-len(ASK):]
+        if self.last == ASK:
+            self.asked, self.last = True, b""
         for c in got:
             if c == XOFF:
                 self.stopped = True
@@ -183,6 +179,7 @@ class Link:
         if not names:
             log("nothing to send: %s is empty" % self.outbox)
             return
+        self.stopped = False
         try:
             for n in names:
                 with open(os.path.join(self.outbox, n), "rb") as f:
@@ -199,11 +196,10 @@ class Link:
         while True:
             if not self.poll():
                 time.sleep(0.05)
-            dsr = self.read_dsr()
-            if dsr is not None and self.dsr is not None and dsr != self.dsr:
+            if self.asked:
+                self.asked = False
                 log("the core menu asks for the files")
                 self.send_all()
-            self.dsr = dsr
 
 
 def log(text):

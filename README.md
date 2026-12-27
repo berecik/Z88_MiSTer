@@ -25,6 +25,8 @@ SDRAM module of any size.
 ![The Index on a MiSTer](docs/img/mister-index.png)
  See the [plan](docs/PLAN.md) and the [user guide](docs/USER_GUIDE.md).
 
+To write your own programs (C with z88dk, assembler, BBC BASIC) see the [developer set](dev/README.md).
+
 ## Folders
 
 | Folder | Contents |

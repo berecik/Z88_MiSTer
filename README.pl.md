@@ -27,6 +27,8 @@ Rdzeń wymaga modułu SDRAM dowolnej wielkości.
  Zobacz [plan](docs/PLAN.pl.md) i
 [instrukcję](docs/USER_GUIDE.pl.md).
 
+Jak pisać własne programy (C z z88dk, asembler, BBC BASIC): [zestaw dla programistów](dev/README.pl.md).
+
 ## Foldery
 
 | Folder | Zawartość |

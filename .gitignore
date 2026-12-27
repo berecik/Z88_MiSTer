@@ -21,3 +21,4 @@ sim/out/
 __pycache__/
 sim/gen/
 sim/rtl
+/dev/build/

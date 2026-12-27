@@ -77,6 +77,8 @@ Notes:
 - **Start Imp-Export fresh before you receive** (ESC, then SQUARE X again). After a "send", Imp-Export gives the first
   received file the name you typed last ("Using supplied name"), and so replaces the file you have just sent.
 - Do not open the menu during a transfer except to start it: the Z88 stops while its RAM is saved.
+- The menu entry needs the standard speed of 9600 baud: the core asks the program on the MiSTer with a short code sent at
+  that speed.
 - The speed is that of a real Z88: about 1 KB per second or less (binary files take three times longer than text).
 - With "Serial lines: From MiSTer" the Z88 can send only while the program on the MiSTer runs, as with a real cable that
   is not plugged in. "Always ready" switches this check off.

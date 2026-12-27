@@ -1,0 +1,15 @@
+10 REM asmdemo.txt: the assembler inside BBC BASIC (Z80). Adds two numbers in machine code.
+20 DIM code 50
+30 P%=code
+40 [OPT 2
+50 .add LD A,B
+60 ADD A,C
+70 EXX
+80 LD L,A
+90 LD H,0
+100 EXX
+110 LD HL,0
+120 RET
+130 ]
+140 B%=20:C%=22
+150 PRINT "20+22 = ";USR(add)
