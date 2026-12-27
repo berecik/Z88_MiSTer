@@ -119,11 +119,47 @@ static void debug() {
 	}
 	oldIo = io;
 }
+// The other end of the serial cable, 8 bits, no parity, 1 stop bit. SER=1 connects it (CTS and DCD on).
+// SEROUT=file gets the bytes the Z88 sends. SERIN=file is sent to the Z88 from SERAT ms; XOFF and XON from the Z88
+// are obeyed, and with SERRTS=0 or 1 also the RTS line (the value that means "ready"). SERBIT = clocks per bit.
+static FILE *serOut;
+static std::vector<unsigned char> serIn;
+static size_t serPos, serGot;
+static bool serSend, serXoff;
+static void serial() {
+	static int bit = getenv("SERBIT") ? atoi(getenv("SERBIT")) : 4096;
+	static int rtsReady = getenv("SERRTS") ? atoi(getenv("SERRTS")) : -1;
+	static int rxN = -1, rxCnt, rxByte, txN = -1, txCnt, txByte, oldRts = -1;
+	if (t->rts != oldRts) { oldRts = t->rts; if (getenv("SERLOG")) printf("%lu ms: RTS %d\n", tickNow / 39322, oldRts); }
+	if (rxN < 0) { if (!t->txd) { rxN = 0; rxCnt = bit + bit / 2; rxByte = 0; } }
+	else if (--rxCnt == 0) {
+		rxCnt = bit;
+		if (rxN < 8) rxByte |= t->txd << rxN++;
+		else {
+			rxN = -1; serGot++;
+			if (rxByte == 0x13) serXoff = true; else if (rxByte == 0x11) serXoff = false;
+			if (serOut) { fputc(rxByte, serOut); fflush(serOut); }
+			if (getenv("SERLOG")) printf("%lu ms: Z88 sent %02X%s\n", tickNow / 39322, rxByte, t->txd ? "" : " (bad stop bit)");
+		}
+	}
+	if (txN < 0) {
+		t->rxd = 1;
+		if (serSend && serPos < serIn.size() && !serXoff && (rtsReady < 0 || t->rts == rtsReady)) { txByte = serIn[serPos++]; txN = 0; txCnt = bit; t->rxd = 0; }
+	}
+	else if (--txCnt == 0) {
+		txCnt = bit;
+		if (txN < 8) t->rxd = (txByte >> txN++) & 1;
+		else if (txN == 8) { t->rxd = 1; txN++; txCnt = bit + (getenv("SERGAP") ? atoi(getenv("SERGAP")) : 0); }
+		else txN = -1;
+	}
+}
 static void step() {
 	t->clk = 1; t->eval();
 	memory();
 	video();
 	sdcard();
+	static bool ser = getenv("SER");
+	if (ser) serial();
 	static bool oldSpk;
 	if (t->speaker != oldSpk) { if (!spkEdges) spkFirst = tickNow; spkLast = tickNow; spkEdges++; oldSpk = t->speaker; }
 	tickNow++;
@@ -209,7 +245,10 @@ int main(int argc, char **argv) {
 	t->ram_mask = ramK >= 512 ? 0x1F : ramK >= 128 ? 0x07 : 0x01;
 	t->help = !getenv("NOHELP");
 	t->debug = getenv("DEBUG") ? 0x100 : 0;
-	t->rxd = 1; t->cts = 0; t->dcd = 0;
+	t->rxd = 1; t->cts = t->dcd = getenv("SER") != nullptr;
+	if (getenv("SEROUT")) serOut = fopen(getenv("SEROUT"), "wb");
+	if (getenv("SERIN")) { FILE *f = fopen(getenv("SERIN"), "rb"); int c; while (f && (c = fgetc(f)) != EOF) serIn.push_back(c); }
+	long serAt = getenv("SERAT") ? atol(getenv("SERAT")) : 0;
 	t->rtc_oz43 = romSize > (128 << 10);
 	// Files: DISKIN=file is the internal RAM, mounted MOUNTAT ms after the start (new:KB makes an empty one, newff:KB one
 	// filled with FF); DISK1IN-DISK3IN are the cards, mounted at MOUNT1AT.. (default 300), of chip type CARD1-CARD3
@@ -278,6 +317,7 @@ int main(int argc, char **argv) {
 			t->img_mounted = 0;
 		}
 		t->ram_save = saveAt && ms >= saveAt;
+		if (ms == serAt) serSend = true;
 		if (getenv("PCHIST") && ms == atol(getenv("PCHIST"))) histOn = true;
 		if (getenv("IOLOG") && ms == atol(getenv("IOLOG"))) ioLog = true;
 		while (tick - start < (unsigned long)(ms + 1) * perMs) step();
@@ -286,6 +326,7 @@ int main(int argc, char **argv) {
 	png(argv[2], shown.data(), W, H);
 	if (spkEdges) printf("speaker: %lu edges in %.1f ms, %.0f Hz\n", spkEdges, (spkLast - spkFirst) / 39321.6, spkEdges / 2.0 / ((spkLast - spkFirst) / 39321600.0));
 	else printf("speaker: silent\n");
+	if (getenv("SER")) printf("serial: %zu bytes from the Z88, %zu of %zu sent to it\n", serGot, serPos, serIn.size());
 	for (int d = 0; d < 4; d++) if (diskIn[d]) {
 		std::vector<unsigned char> &disk = disks[d];
 		size_t n = 0, bad = 0, base2 = d ? (size_t)d << 20 : 0x080000, mask = d ? disk.size() - 1 : ((size_t)ramK << 10) - 1;

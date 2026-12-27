@@ -87,7 +87,7 @@ These pages could not be opened by our tools (they need a browser), so the facts
 - the file formats of OZvm (`.epr`, `.z88`). Verified since the first version of this plan: the
   [OZ sources](https://bitbucket.org/cambridge/oz) carry GPL v2-or-later headers and say they were reverse engineered from
   OZ 4.0 UK; OZvm 1.3.1 is GPL v2. Both are used as references for behaviour;
-- the wire format of Imp-Export and EazyLink (needed for stage 7);
+- the wire format of EazyLink. (Imp-Export is now known from the simulation: `ESC N` name `ESC F` data `ESC E` for each file, `ESC Z` at the end of a batch, `ESC B` and two hex digits for a byte that is not plain text);
 - the z88dk Z88 target (needed for stage 9);
 - flash card commands and which slots can write flash;
 - how the real LCD makes grey; hires codes `100`-`2FF` (the notes and MAME differ);
@@ -119,7 +119,7 @@ Each stage is simulated first (C++ and Verilator, picture saved to a PNG file), 
 | 4 | Interrupts, clock set from the MiSTer, sleep and wake, speaker | works in simulation: interrupts, snooze and coma; the Clock shows the time of the MiSTer (OZ 2.2, 4.0, 4.3.1, 4.7); the speaker gives 3200 Hz for 200 ms on `VDU 7`. On a real MiSTer the Clock shows the time of the MiSTer (OZ 4.0); the sound was not heard there yet. NMI not tested |
 | 5 | RAM saved to the SD card | works: the RAM is the file `games/Z88/boot.vhd`, loaded at start and written when the menu opens. Simulated with OZ 4.0 (128 KB) and OZ 4.7 (512 KB). **On the MiSTer** (OZ 4.0): a BASIC program saved with `SAVE`, the menu opened, the core loaded again, the program loaded and run (also with the released build 20261230). Not tested: a read-only file, files of other sizes on the MiSTer |
 | 6 | Cards in slots 1-3: RAM, EPROM, flash, with writing | works in simulation. Chip level (test ROM `tools/selftest/make_cardtest.py`): AMD flash 128 KB and 512 KB (identification, programming, sector erase), Intel flash 512 KB (with and without programming voltage), EPROM programming, RAM card; a changed card is written back to its file. With OZ: OZ 4.0 shows a 512 KB RAM card (at start, and put in while running) and a 128 KB ROM card; OZ 4.7 creates and lists a file area on a 1 MB AMD flash card in slot 3, and the saved file has the file-area header. **On the MiSTer** (OZ 4.0, build 20261231): a 512 KB RAM card in slot 1 and a 128 KB ROM card in slot 2 are shown by OZ; a program saved to `:RAM.1` and one in `:RAM.0` both load after the core is loaded again. Flash and EPROM were not tried there. Not tested: real application cards, saving files to a card, Intel flash and EPROM under OZ, taking cards out |
-| 7 | Serial port through the MiSTer UART; file exchange with a folder on the card | not started |
+| 7 | Serial port through the MiSTer UART; file exchange with a folder on the card | works in simulation (OZ 4.0, 9600 baud, a model of the other end of the cable): Imp-Export sends a BASIC program, byte for byte right; a 1350-byte file with binary data is received in batch mode ("End of file", "End of batch") with XOFF/XON and the RTS line in use, and sent back the same. `tools/z88link.py` (the program on the MiSTer) is tested on the PC with a pseudo-terminal and the bytes captured from the simulation. **Not tried on a real MiSTer yet.** Not tested: other speeds than 9600, parity, the Terminal program, EazyLink |
 | 8 | Test of PipeDream, BBC BASIC, Diary, Calendar, Terminal | not started |
 | 9 | Developer set: C (z88dk), assembler, BBC BASIC | not started |
 

@@ -51,6 +51,35 @@ types are kept with the other settings (save them in the MiSTer menu).
 **Changed cards are written back to their files when you open the menu (F12)**, like the internal RAM. A file that is
 read-only on the SD card is never written.
 
+## The serial port and file exchange with the SD card
+
+The serial port of the Z88 is connected to the UART inside the MiSTer (`/dev/ttyS1` on its Linux side). The small program
+`tools/z88link.py` runs on the MiSTer and exchanges files between the Z88 and a folder on the SD card. It speaks the
+format of **Imp-Export**, the file transfer program that every Z88 has in its ROM.
+
+Set-up, once:
+
+1. Copy `tools/z88link.py` to `/media/fat/games/Z88/` and `z88_link.sh` to `/media/fat/Scripts/`.
+2. Leave the Z88 Panel (SQUARE S) at its standard values: 9600 baud for sending and receiving, parity None, Xon/Xoff Yes.
+
+Each time: run `z88_link.sh` from the Scripts menu of the MiSTer (it stays running until power off), then load the Z88 core.
+The folders are made in `/media/fat/games/Z88/files/`.
+
+**From the Z88 to the SD card.** Start Imp-Export (SQUARE X), press S and ENTER, type the file name, ENTER. The file
+appears in `files/from_z88/`. A file with the same name is replaced.
+
+**From the SD card to the Z88.** Put the files in `files/to_z88/`. In Imp-Export press B and ENTER (batch receive), then
+open the menu (F12) and choose "Send files to the Z88". All files of the folder are sent; the Z88 shows each name and
+"End of batch". Names are cut to what the Z88 allows (12 characters, a dot, 3 characters). The files stay in the folder.
+
+Notes:
+
+- The speed is that of a real Z88: about 1 KB per second or less (binary files take three times longer than text).
+- With "Serial lines: From MiSTer" the Z88 can send only while the program on the MiSTer runs, as with a real cable that
+  is not plugged in. "Always ready" switches this check off.
+- Other programs can use the port too: the Z88 Terminal (SQUARE V) or BBC BASIC talk to whatever listens on
+  `/dev/ttyS1`.
+
 ## The screen
 
 The core sends a 640x360 picture, which a 1920x1080 screen shows enlarged exactly 3 times. The Z88 LCD (640x64) is the strip near
@@ -81,6 +110,8 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 | Cards in slots 1-3 | a page with the card file and the chip type of each slot (see above) |
 | Mount RAM file | chooses the file that holds the RAM; it is loaded at once |
 | Save RAM to the file now | writes the RAM to the file (opening the menu does the same) |
+| Send files to the Z88 | sends the files of `files/to_z88/` to the Z88 (see the serial port chapter) |
+| Serial lines | From MiSTer: the Z88 sends only when a program on the MiSTer has the port open. Always ready: no check |
 | Internal RAM | 512 KB, 128 KB or 32 KB; takes effect after a reset |
 | Clock | From MiSTer: the Z88 clock shows the date and time of the MiSTer and cannot be set by hand. Z88 only: the clock starts from the date of the ROM and you set it in the Clock program |
 | Key panel (F4) | shows or hides the key panel |

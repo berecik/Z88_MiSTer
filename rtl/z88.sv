@@ -119,18 +119,26 @@ wire [7:0] kbd_columns = key_columns(a[15:8]);
 wire       coma        = ~halt_n;                       // HALT: the keyboard rows are chosen by register I
 wire       key_wake    = |key_columns(reg_i);
 
-// UART: registers only for now (stage 7 adds the shift registers)
-reg  [7:0] rxc, txc;
-reg  [7:0] umk;
-wire [7:0] uit = {1'b0, 2'b00, 1'b1, 1'b0, 1'b0, dcd, cts};    // TDRE always set
-assign     txd = 1'b1;
-assign     rts = rxc[3];
+// serial port
+wire [7:0] uart_rxd, uart_rxe, uit;
+wire       uart_irq;
+reg        io_rd_old;
+wire       io_e = io_wr_start && port[7:3] == 5'b11100;
+uart uart (
+	.clk(clk), .reset(cpu_reset),
+	.din(cpu_do), .frame(a[10:8]),
+	.wr_rxc(io_e && port[2:0] == 2), .wr_txd(io_e && port[2:0] == 3), .wr_txc(io_e && port[2:0] == 4),
+	.wr_umk(io_e && port[2:0] == 5), .wr_uak(io_e && port[2:0] == 6),
+	.rd_rxd(io_rd && !io_rd_old && port == 8'hE0),
+	.rxd_q(uart_rxd), .rxe(uart_rxe), .uit(uit), .irq(uart_irq),
+	.rxd(rxd), .cts(cts), .dcd(dcd), .txd(txd), .rts(rts)
+);
 
 reg        flap_old;
 
 // interrupts
 wire       sta_time = int_time && (tsta & tmk) != 0;
-wire       sta_uart = int_uart && (uit & umk) != 0;
+wire       sta_uart = int_uart && uart_irq;
 wire [7:0] sta_r    = {flap, sta[6:5], sta_uart, sta[3:2], 1'b0, sta_time};
 wire       int_wake = (int_r[6:2] & sta_r[6:2]) != 0 || sta_time;    // an enabled source is active
 wire       int_any  = int_gint && int_wake;
@@ -149,6 +157,7 @@ wire       cursor_inv = flash_cnt < 120;
 
 always @(posedge clk) begin
 	io_wr_old <= io_wr;
+	io_rd_old <= io_rd;
 	tick_div  <= tick5 ? 18'd0 : tick_div + 1'd1;
 
 	if (tick5) begin
@@ -192,9 +201,6 @@ always @(posedge clk) begin
 			8'hB5: tmk <= cpu_do[2:0];
 			8'hB6: sta <= sta & ~cpu_do[6:2];
 			8'hD0, 8'hD1, 8'hD2, 8'hD3: sr[port[1:0]] <= cpu_do;
-			8'hE2: rxc <= cpu_do;
-			8'hE4: txc <= cpu_do;
-			8'hE5: umk <= cpu_do;
 			default: ;
 		endcase
 	end
@@ -207,9 +213,6 @@ always @(posedge clk) begin
 		tsta  <= 0;
 		sta   <= 0;
 		{pb0, pb1, pb2, pb3, sbr} <= 0;
-		rxc   <= 8'h85;
-		txc   <= 8'h65;
-		umk   <= 0;
 		epr   <= 0;
 	end
 end
@@ -225,8 +228,8 @@ always @* begin
 		8'hD2: io_q = tim2;
 		8'hD3: io_q = tim3;
 		8'hD4: io_q = {3'd0, tim4};
-		8'hE0: io_q = 8'h00;
-		8'hE1: io_q = {3'd0, rxd, 4'd0};
+		8'hE0: io_q = uart_rxd;
+		8'hE1: io_q = uart_rxe;
 		8'hE5: io_q = uit;
 		default: io_q = 8'h00;
 	endcase

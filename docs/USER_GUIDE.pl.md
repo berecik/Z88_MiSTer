@@ -51,6 +51,35 @@ pamiętane razem z innymi ustawieniami (zapisz je w menu MiSTera).
 **Zmienione karty są zapisywane do swoich plików przy otwarciu menu (F12)**, tak jak wewnętrzny RAM. Plik, który na karcie
 SD jest tylko do odczytu, nigdy nie jest zapisywany.
 
+## Port szeregowy i wymiana plików z kartą SD
+
+Port szeregowy Z88 jest połączony z UART-em wewnątrz MiSTera (`/dev/ttyS1` po stronie Linuksa). Mały program
+`tools/z88link.py` działa na MiSTerze i wymienia pliki między Z88 a folderem na karcie SD. Używa formatu
+**Imp-Export**, programu do przesyłania plików, który każdy Z88 ma w ROM-ie.
+
+Przygotowanie, raz:
+
+1. Skopiuj `tools/z88link.py` do `/media/fat/games/Z88/`, a `z88_link.sh` do `/media/fat/Scripts/`.
+2. Zostaw w Panelu Z88 (SQUARE S) wartości standardowe: 9600 bodów przy wysyłaniu i odbiorze, parzystość None, Xon/Xoff Yes.
+
+Za każdym razem: uruchom `z88_link.sh` z menu Scripts MiSTera (działa do wyłączenia zasilania), potem wczytaj rdzeń Z88.
+Foldery powstają w `/media/fat/games/Z88/files/`.
+
+**Z Z88 na kartę SD.** Uruchom Imp-Export (SQUARE X), naciśnij S i ENTER, wpisz nazwę pliku, ENTER. Plik pojawi się
+w `files/from_z88/`. Plik o tej samej nazwie zostaje zastąpiony.
+
+**Z karty SD do Z88.** Włóż pliki do `files/to_z88/`. W Imp-Export naciśnij B i ENTER (odbiór wsadowy), potem otwórz
+menu (F12) i wybierz „Send files to the Z88”. Wysyłane są wszystkie pliki z folderu; Z88 pokazuje każdą nazwę i na końcu
+„End of batch”. Nazwy są skracane do tego, co przyjmuje Z88 (12 znaków, kropka, 3 znaki). Pliki zostają w folderze.
+
+Uwagi:
+
+- Prędkość jest taka jak w prawdziwym Z88: około 1 KB na sekundę albo mniej (pliki binarne idą trzy razy dłużej niż tekst).
+- Przy „Serial lines: From MiSTer” Z88 może wysyłać tylko wtedy, gdy program na MiSTerze działa, tak jak przy niepodłączonym
+  prawdziwym kablu. „Always ready” wyłącza to sprawdzanie.
+- Z portu mogą korzystać też inne programy: Terminal Z88 (SQUARE V) albo BBC BASIC rozmawiają z tym, co słucha na
+  `/dev/ttyS1`.
+
 ## Ekran
 
 Rdzeń wysyła obraz 640x360, który ekran 1920x1080 pokazuje powiększony dokładnie 3 razy. LCD komputera Z88 (640x64) to pasek
@@ -81,6 +110,8 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 | Cards in slots 1-3 | strona z plikiem karty i typem układu każdego slotu (patrz wyżej) |
 | Mount RAM file | wybiera plik, który trzyma RAM; jest od razu wczytywany |
 | Save RAM to the file now | zapisuje RAM do pliku (otwarcie menu robi to samo) |
+| Send files to the Z88 | wysyła do Z88 pliki z `files/to_z88/` (patrz rozdział o porcie szeregowym) |
+| Serial lines | From MiSTer: Z88 wysyła tylko wtedy, gdy program na MiSTerze ma otwarty port. Always ready: bez sprawdzania |
 | Internal RAM | 512 KB, 128 KB albo 32 KB; działa po resecie |
 | Clock | From MiSTer: zegar Z88 pokazuje datę i czas MiSTera i nie da się go ustawić ręcznie. Z88 only: zegar startuje od daty ROM-u i ustawia się go w programie Clock |
 | Key panel (F4) | pokazuje albo chowa panel klawiszy |

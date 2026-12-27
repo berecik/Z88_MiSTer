@@ -5,7 +5,6 @@ module emu
 );
 assign ADC_BUS  = 'Z;
 assign USER_OUT = '1;
-assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 assign {VGA_F1, VGA_SCALER, VGA_DISABLE, HDMI_FREEZE, HDMI_BLACKOUT, HDMI_BOB_DEINT} = '0;
@@ -30,6 +29,8 @@ localparam CONF_STR = {
 	"P1S3,VHDEPR,Card in slot 3;",
 	"P1O[13:12],Slot 3 chip,EPROM,RAM,Flash AMD,Flash Intel;",
 	"R[7],Save RAM to the file now;",
+	"R[15],Send files to the Z88;",
+	"O[14],Serial lines,From MiSTer,Always ready;",
 	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
 	"O[6],Clock,From MiSTer,Z88 only;",
 	"O[3],Key panel (F4),On,Off;",
@@ -79,6 +80,18 @@ always @(posedge clk_sys) begin
 end
 
 wire sdram_ready, rom_busy;
+// Serial port: the UART of the MiSTer, /dev/ttyS1 on the Linux side (tools/z88link.py). Its control lines are active low.
+// "Send files to the Z88" toggles DTR; the program on the Linux side sees the change on its DSR line.
+wire z88_rts;
+wire ser_ready = status[14] | ~UART_CTS;
+reg  send_old = 0, send_ask = 0;
+always @(posedge clk_sys) begin
+	send_old <= status[15];
+	if (status[15] & ~send_old) send_ask <= ~send_ask;
+end
+assign UART_RTS = ~z88_rts;
+assign UART_DTR = send_ask;
+
 wire reset = RESET | status[0] | status[4] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;
 
 // hard reset: OZ erases the RAM when it finds the card flap open at reset; it stays open for 1.6 ms after the reset
@@ -120,7 +133,7 @@ z88 z88
 	.sd_lba(sd_lba), .sd_rd(sd_rd), .sd_wr(sd_wr), .sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr[8:0]), .sd_buff_dout(sd_buff_dout), .sd_buff_din(sd_buff_din), .sd_buff_wr(sd_buff_wr),
 	.ram_save(OSD_STATUS | status[7]), .ram_busy(ram_busy),
-	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
+	.rxd(UART_RXD), .cts(ser_ready), .dcd(ser_ready), .txd(UART_TXD), .rts(z88_rts),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );
 
