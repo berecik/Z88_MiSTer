@@ -29,6 +29,9 @@ module z88
 	input             help,             // show the key panel under the LCD
 	input       [8:0] debug,            // [8] show the debug strip, [7:0] signals of the parent
 	input             flap_open,
+	// clock of the MiSTer: rtc_on = give it to OZ; rtc_oz43 = the date of OZ is at 20:040B (OZ 4.3 and later), not 21:00AB
+	input      [64:0] rtc,
+	input             rtc_on, rtc_oz43,
 	input             battery_low,
 	// serial port
 	input             rxd, cts, dcd,
@@ -245,6 +248,29 @@ reg   [7:0] lcd_q;
 
 reg         cpu_present /*verilator public_flat_rd*/, lcd_present;
 
+// Date from the MiSTer. OZ computes the time as a 48-bit base in the RAM + the hardware timer in seconds. When OZ
+// reads the 6 bytes of the base, it gets "time of the MiSTer - hardware timer", so its clock shows the time of the
+// MiSTer. The RAM itself is not changed. The value stands still for 13 ms after a read, so that the 6 bytes that
+// OZ reads one after another belong to the same number.
+wire [47:0] rtc_now;
+wire        rtc_valid;
+rtc rtc_conv(.clk(clk), .rtc(rtc), .now(rtc_now), .valid(rtc_valid));
+
+wire [21:0] date_addr = rtc_oz43 ? 22'h08040B : 22'h0840AB;
+wire [21:0] date_idx  = cpu_map[21:0] - date_addr;
+wire        date_sel  = rtc_on && rtc_valid && cpu_map[23] && date_idx < 6;
+reg         date_hit;
+reg   [2:0] date_byte;
+reg  [47:0] date_base;
+reg  [26:0] timer_sec;
+reg  [18:0] date_hold = 0;
+always @(posedge clk) begin
+	timer_sec <= {tim4, tim3, tim2} * 6'd60 + tim1;
+	if (date_hit && ph == 0 && !mreq_n && !rd_n) date_hold <= '1;
+	else if (date_hold != 0) date_hold <= date_hold - 1'd1;
+	else date_base <= rtc_now - timer_sec;
+end
+
 // SDRAM refresh: the LCD may ask for memory in every one of its slots, so every 16th LCD slot is kept for a refresh
 // (205 thousand a second; the chip needs 128 thousand). The LCD does not see that slot at all.
 reg   [3:0] refresh_cnt = 0;
@@ -270,6 +296,8 @@ always @(posedge clk) begin
 
 	if (ph == 6) begin              // processor slot
 		cpu_present <= cpu_map[23];
+		date_hit    <= date_sel;
+		date_byte   <= date_idx[2:0];
 		if (rom_load) begin
 			if (rom_count != 0) begin
 				mem_req   <= 1;
@@ -291,7 +319,7 @@ always @(posedge clk) begin
 		end
 	end
 	if (ph == 0) begin              // LCD slot
-		if (!mreq_n && !rd_n) cpu_mem_q <= cpu_present ? mem_rdata : 8'hFF;
+		if (!mreq_n && !rd_n) cpu_mem_q <= date_hit ? date_base[date_byte*8 +: 8] : cpu_present ? mem_rdata : 8'hFF;
 		lcd_present <= lcd_map[23];
 		if (rom_load && rom_count >= 8) begin
 			mem_req   <= 1;

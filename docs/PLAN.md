@@ -116,7 +116,7 @@ Each stage is simulated first (C++ and Verilator, picture saved to a PNG file), 
 | 1 | Processor, BLINK paging, ROM; the OZ start screen appears | simulated: all 13 original ROMs, OZ 4.3.1 and OZ 4.7 reach the Index; compiled, timing met; **on the MiSTer: OZ 4.0 UK reaches the Index, soft reset works** (other ROMs not tried there) |
 | 2 | LCD with all attributes, scaled for 1920x1080 | simulated: 640x360 picture with the LCD and the key panel; grey, reverse, underline and cursor seen; flash not yet seen; **on the MiSTer: the same picture, with the PipeDream map** (seen in screenshots of the core, not on a monitor by me) |
 | 3 | Keyboard: PC keys for Index, Menu, Help, Square, Diamond | simulated at the matrix: BBC BASIC started with □B and a command typed; both SHIFT keys switch off and on; **on the MiSTer** (keys sent through a virtual keyboard): letters, digits, SHIFT, ENTER, ESC, F1-F4, Alt as SQUARE, both SHIFT keys; BBC BASIC, PipeDream and the Clock used; DIAMOND, arrows and the other signs not yet tried |
-| 4 | Interrupts, clock set from the MiSTer, sleep and wake, speaker | interrupts, snooze and coma work in simulation; clock setting and sound not started |
+| 4 | Interrupts, clock set from the MiSTer, sleep and wake, speaker | works in simulation: interrupts, snooze and coma; the Clock shows the time of the MiSTer (OZ 2.2, 4.0, 4.3.1, 4.7); the speaker gives 3200 Hz for 200 ms on `VDU 7`. Not tried on a real MiSTer yet. NMI not tested |
 | 5 | RAM saved to the SD card | not started (the menu already has soft and hard reset) |
 | 6 | Cards in slots 1-3: RAM, EPROM, flash, with writing | not started |
 | 7 | Serial port through the MiSTer UART; file exchange with a folder on the card | not started |

@@ -1,4 +1,4 @@
-RTL = ../rtl/z88.sv ../rtl/lcd.sv ../rtl/video.sv
+RTL = ../rtl/z88.sv ../rtl/rtc.sv ../rtl/lcd.sv ../rtl/video.sv
 VFLAGS = --cc --exe --build -j 8 -O3 --x-assign fast --x-initial fast -Wno-fatal -Wno-lint -Wno-style -CFLAGS "-O3 -march=native -std=c++20" -LDFLAGS "-lz" --top-module z88
 obj_dir/test_start: $(RTL) gen/t80pa.v test_start.cpp ../rtl/help_text.hex ../rtl/help_font.hex
 	ln -sfn ../rtl rtl

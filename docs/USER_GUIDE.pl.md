@@ -41,6 +41,7 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 |---|---|
 | Load ROM | wczytuje inny obraz ROM-u i uruchamia Z88 od nowa |
 | Internal RAM | 512 KB, 128 KB albo 32 KB; działa po resecie |
+| Clock | From MiSTer: zegar Z88 pokazuje datę i czas MiSTera i nie da się go ustawić ręcznie. Z88 only: zegar startuje od daty ROM-u i ustawia się go w programie Clock |
 | Key panel (F4) | pokazuje albo chowa panel klawiszy |
 | Reset | przycisk reset komputera Z88: miękki reset, pliki w RAM zostają |
 | Hard reset | reset z otwartą klapką kart: OZ kasuje RAM |
@@ -48,5 +49,5 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 
 ## Czego jeszcze nie ma
 
-Zobacz [plan](PLAN.pl.md): zegar nie jest ustawiany z MiSTera, pamięć ginie po zamknięciu rdzenia, nie ma kart w slotach ani
+Zobacz [plan](PLAN.pl.md): pamięć ginie po zamknięciu rdzenia, nie ma kart w slotach ani
 portu szeregowego.

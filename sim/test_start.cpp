@@ -51,8 +51,12 @@ static void video() {
 }
 static std::map<unsigned, unsigned long> pcHist;
 static bool histOn, ioLog;
+static unsigned long spkEdges, spkFirst, spkLast, tickNow;
 static void debug() {
 	auto r = t->rootp;
+	static bool oldSpk;
+	if (t->speaker != oldSpk) { if (!spkEdges) spkFirst = tickNow; spkLast = tickNow; spkEdges++; oldSpk = t->speaker; }
+	tickNow++;
 	static bool oldFetch, oldIo;
 	bool fetch = !r->z88__DOT__m1_n && !r->z88__DOT__mreq_n && !r->z88__DOT__rd_n;
 	if (histOn && fetch && !oldFetch) pcHist[r->z88__DOT__cpu_bank << 16 | r->z88__DOT__a]++;
@@ -165,6 +169,9 @@ int main(int argc, char **argv) {
 	t->help = !getenv("NOHELP");
 	t->debug = getenv("DEBUG") ? 0x100 : 0;
 	t->rxd = 1; t->cts = 0; t->dcd = 0;
+	t->rtc_oz43 = romSize > (128 << 10);
+	const char *rtcText = getenv("RTC"); // time of the MiSTer as YYMMDDhhmmss (BCD digits), sent RTCAT ms after the start
+	long rtcAt = getenv("RTCAT") ? atol(getenv("RTCAT")) : 0;
 	t->reset = 1; t->rom_load = 1;
 	for (int i = 0; i < 100; i++) step();
 	int gap = getenv("LOADGAP") ? atoi(getenv("LOADGAP")) : 4; // clocks between bytes; the sender looks at rom_busy only every 4 bytes
@@ -203,12 +210,19 @@ int main(int argc, char **argv) {
 			else if (i->second.second) keys |= 1ull << k; else keys &= ~(1ull << k);
 		}
 		t->keys = keys;
+		if (rtcText && ms == rtcAt) {
+			uint64_t v = strtoull(rtcText, nullptr, 16);
+			t->rtc[0] = (uint32_t)v; t->rtc[1] = (uint32_t)(v >> 32); t->rtc[2] ^= 1;
+			t->rtc_on = 1;
+		}
 		if (getenv("PCHIST") && ms == atol(getenv("PCHIST"))) histOn = true;
 		if (getenv("IOLOG") && ms == atol(getenv("IOLOG"))) ioLog = true;
 		while (tick - start < (unsigned long)(ms + 1) * perMs) step();
 		if (shots && ms % shots == shots - 1) png((base + "-" + std::to_string(ms + 1) + ".png").c_str(), shown.data(), W, H);
 	}
 	png(argv[2], shown.data(), W, H);
+	if (spkEdges) printf("speaker: %lu edges in %.1f ms, %.0f Hz\n", spkEdges, (spkLast - spkFirst) / 39321.6, spkEdges / 2.0 / ((spkLast - spkFirst) / 39321600.0));
+	else printf("speaker: silent\n");
 	if (getenv("MEMDUMP")) { // the whole 4 MB memory, as the core addresses it (internal RAM at 0x080000)
 		FILE *o = fopen(getenv("MEMDUMP"), "wb");
 		fwrite(mem.data(), 1, mem.size(), o);

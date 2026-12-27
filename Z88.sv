@@ -19,6 +19,7 @@ localparam CONF_STR = {
 	"-;",
 	"F0,ROM,Load ROM;",
 	"O[2:1],Internal RAM,512 KB,128 KB,32 KB;",
+	"O[6],Clock,From MiSTer,Z88 only;",
 	"O[3],Key panel (F4),On,Off;",
 	"O[5],Debug strip,Off,On;",
 	"-;",
@@ -31,6 +32,7 @@ wire         clk_sys, pll_locked, ioctl_download, ioctl_wr;
 wire   [1:0] buttons;
 wire [127:0] status;
 wire  [10:0] ps2_key;
+wire  [64:0] rtc;
 wire  [15:0] ioctl_index;
 wire  [26:0] ioctl_addr;
 wire   [7:0] ioctl_dout;
@@ -40,7 +42,7 @@ hps_io #(.CONF_STR(CONF_STR)) hps_io
 	.clk_sys(clk_sys), .HPS_BUS(HPS_BUS), .EXT_BUS(), .gamma_bus(),
 	.buttons(buttons), .status(status), .status_menumask(16'd0),
 	.ioctl_download(ioctl_download), .ioctl_wr(ioctl_wr), .ioctl_index(ioctl_index), .ioctl_addr(ioctl_addr), .ioctl_dout(ioctl_dout), .ioctl_wait(rom_busy),
-	.ps2_key(ps2_key)
+	.ps2_key(ps2_key), .RTC(rtc)
 );
 
 pll pll(.refclk(CLK_50M), .rst(1'b0), .outclk_0(clk_sys), .locked(pll_locked));  // 39.3216 MHz
@@ -91,6 +93,7 @@ z88 z88
 	.rom_load(rom_load), .rom_wr(rom_load & ioctl_wr & !ioctl_addr[26:19]), .rom_addr(ioctl_addr[18:0]), .rom_data(ioctl_dout), .rom_busy(rom_busy),
 	.keys(keys), .help(help ^ status[3]),
 	.debug({status[5], sdram_ready, reset, rom_load, rom_big, help, status[3], status[0], status[4]}), .flap_open(flap_open), .battery_low(1'b0),
+	.rtc(rtc), .rtc_on(~status[6]), .rtc_oz43(rom_big),
 	.rxd(1'b1), .cts(1'b0), .dcd(1'b0), .txd(), .rts(),
 	.r(r), .g(g), .b(b), .hblank(hblank), .vblank(vblank), .hsync(hsync), .vsync(vsync), .speaker(speaker), .lcd_on()
 );
