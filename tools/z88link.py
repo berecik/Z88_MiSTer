@@ -230,7 +230,7 @@ def main():
     p.add_argument("--port", default="/dev/ttyS1")
     p.add_argument("--baud", type=int, default=9600, choices=[300, 600, 1200, 2400, 9600, 19200, 38400])
     p.add_argument("--dir", default="/media/fat/games/Z88/files")
-    p.add_argument("--rtscts", action="store_true", help="also use the RTS and CTS lines")
+    p.add_argument("--no-rtscts", dest="rtscts", action="store_false", help="do not use the RTS and CTS lines")
     p.add_argument("--send", action="store_true", help="send the files in to_z88 now")
     p.add_argument("--check", action="store_true", help="test the coder and decoder and stop")
     a = p.parse_args()

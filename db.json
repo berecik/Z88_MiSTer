@@ -1,12 +1,12 @@
 {
  "v": 1,
  "db_id": "berecik/Z88_MiSTer",
- "timestamp": 1798366668,
+ "timestamp": 1798384385,
  "files": {
-  "_Computer/Z88_20261231.rbf": {
-   "hash": "a08e406ec82434dd536fa56752d03df1",
-   "size": 2603300,
-   "url": "https://raw.githubusercontent.com/berecik/Z88_MiSTer/main/releases/Z88_20261231.rbf",
+  "_Computer/Z88_20270101.rbf": {
+   "hash": "38792d386575bb0facb4513531b0d2b6",
+   "size": 2574796,
+   "url": "https://raw.githubusercontent.com/berecik/Z88_MiSTer/main/releases/Z88_20270101.rbf",
    "tangle": [
     "z88_core"
    ]

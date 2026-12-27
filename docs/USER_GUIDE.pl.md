@@ -74,6 +74,9 @@ menu (F12) i wybierz „Send files to the Z88”. Wysyłane są wszystkie pliki 
 
 Uwagi:
 
+- **Przed odbiorem uruchom Imp-Export od nowa** (ESC, potem znowu SQUARE X). Po „wysyłaniu” Imp-Export nadaje pierwszemu
+  odebranemu plikowi ostatnio wpisaną nazwę („Using supplied name”) i w ten sposób zastępuje plik, który właśnie wysłałeś.
+- Nie otwieraj menu w czasie transmisji, poza jej rozpoczęciem: Z88 stoi, gdy zapisywany jest jego RAM.
 - Prędkość jest taka jak w prawdziwym Z88: około 1 KB na sekundę albo mniej (pliki binarne idą trzy razy dłużej niż tekst).
 - Przy „Serial lines: From MiSTer” Z88 może wysyłać tylko wtedy, gdy program na MiSTerze działa, tak jak przy niepodłączonym
   prawdziwym kablu. „Always ready” wyłącza to sprawdzanie.
@@ -121,4 +124,4 @@ Pozostałe klawisze są w tych samych miejscach co na klawiaturze PC w układzie
 
 ## Czego jeszcze nie ma
 
-Zobacz [plan](PLAN.pl.md): nie ma jeszcze portu szeregowego ani wymiany plików z kartą SD.
+Zobacz [plan](PLAN.pl.md): nie ma jeszcze EazyLink ani zestawu dla programistów.

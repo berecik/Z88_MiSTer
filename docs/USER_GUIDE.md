@@ -74,6 +74,9 @@ open the menu (F12) and choose "Send files to the Z88". All files of the folder 
 
 Notes:
 
+- **Start Imp-Export fresh before you receive** (ESC, then SQUARE X again). After a "send", Imp-Export gives the first
+  received file the name you typed last ("Using supplied name"), and so replaces the file you have just sent.
+- Do not open the menu during a transfer except to start it: the Z88 stops while its RAM is saved.
 - The speed is that of a real Z88: about 1 KB per second or less (binary files take three times longer than text).
 - With "Serial lines: From MiSTer" the Z88 can send only while the program on the MiSTer runs, as with a real cable that
   is not plugged in. "Always ready" switches this check off.
@@ -121,4 +124,4 @@ All other keys are in the same places as on a PC keyboard with the US layout (fo
 
 ## Not there yet
 
-See the [plan](PLAN.md): there is no serial port and no file exchange with the SD card yet.
+See the [plan](PLAN.md): EazyLink and a developer set are not there yet.

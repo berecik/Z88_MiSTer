@@ -84,12 +84,18 @@ wire sdram_ready, rom_busy;
 // "Send files to the Z88" toggles DTR; the program on the Linux side sees the change on its DSR line.
 wire z88_rts;
 wire ser_ready = status[14] | ~UART_CTS;
-reg  send_old = 0, send_ask = 0;
+// The toggle waits until the RAM is saved (the save starts when the menu opens and stops the Z88), and while the Z88
+// is stopped RTS says "not ready".
+reg  send_old = 0, send_ask = 0, send_wait = 0;
 always @(posedge clk_sys) begin
 	send_old <= status[15];
-	if (status[15] & ~send_old) send_ask <= ~send_ask;
+	if (status[15] & ~send_old) send_wait <= 1;
+	else if (send_wait & ~ram_busy) begin
+		send_wait <= 0;
+		send_ask  <= ~send_ask;
+	end
 end
-assign UART_RTS = ~z88_rts;
+assign UART_RTS = ~(z88_rts & ~ram_busy);
 assign UART_DTR = send_ask;
 
 wire reset = RESET | status[0] | status[4] | buttons[1] | rom_load | ~pll_locked | ~sdram_ready;

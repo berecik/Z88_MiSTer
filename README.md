@@ -8,7 +8,7 @@ processor, the BLINK gate array, a 640x64 LCD, the OZ operating system with Pipe
 **State: usable, not complete.** On a real MiSTer (with an SDRAM module) OZ 4.0 starts, shows the Index and runs BBC BASIC,
 PipeDream and the Clock from a PC keyboard. The clock follows the MiSTer, and the RAM is kept in a file on the SD card, so
 your files survive switching off. In simulation all 13 original ROMs and OZ 4.3.1 and 4.7 reach the Index. Cards in slots 1-3 work (RAM and ROM
-cards seen on a real MiSTer; flash and EPROM writing only in simulation). Not there yet: the serial port. What was tested where: [plan](docs/PLAN.md).
+cards seen on a real MiSTer; flash and EPROM writing only in simulation). The serial port works through the MiSTer UART, with file exchange between the Z88 and a folder on the SD card (checked on a real MiSTer). What was tested where: [plan](docs/PLAN.md).
 
 ## Installation
 
