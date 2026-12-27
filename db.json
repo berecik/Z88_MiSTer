@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "db_id": "berecik/Z88_MiSTer",
+ "timestamp": 1798355799,
+ "files": {
+  "_Computer/Z88_20261230.rbf": {
+   "hash": "b41d80fc720ebba3b08214d31f9d8f09",
+   "size": 2585492,
+   "url": "https://raw.githubusercontent.com/berecik/Z88_MiSTer/main/releases/Z88_20261230.rbf",
+   "tangle": [
+    "z88_core"
+   ]
+  },
+  "Scripts/z88_setup.sh": {
+   "hash": "e026766e28428546cf0b69321eed8a55",
+   "size": 985,
+   "url": "https://raw.githubusercontent.com/berecik/Z88_MiSTer/main/z88_setup.sh"
+  }
+ },
+ "folders": {
+  "_Computer": {},
+  "Scripts": {},
+  "games": {},
+  "games/Z88": {}
+ }
+}
